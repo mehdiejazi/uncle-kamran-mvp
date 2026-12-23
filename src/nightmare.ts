@@ -31,23 +31,19 @@ interface Mirror {
 const MIRROR_DATA = [
   {
     current: "سلطنت‌طلبان",
-    accusation:
-      "آینهٔ تاج: «تو قسم خورده بودی تاج را نگه داری. چرا وقتی پرونده‌ها سوختند، نام شاه را صدا نزدی؟»",
+    accusation: "قسم خوردی. اسمش را نگفتی.",
   },
   {
     current: "چپ‌گرایان",
-    accusation:
-      "آینهٔ سرخ: «دانشجو را دیدی و باز هم یونیفرم را درنیاوردی. چرا هرگز مال ما نبودی؟»",
+    accusation: "دانشجو را دیدی. یونیفرم ماند.",
   },
   {
     current: "اسلام‌گرایان",
-    accusation:
-      "آینهٔ محراب: «وجدان را به زبان آوردی، اما سجده نکردی. چرا وفاداری‌ات به ما نرسید؟»",
+    accusation: "وجدان گفتی. سجده نکردی.",
   },
   {
     current: "جمهوری‌خواهان",
-    accusation:
-      "آینهٔ صندوق: «از قانون حرف می‌زنی و از نهاد فرار می‌کنی. چرا هیچ صندوقی تو را مال خود ندانست؟»",
+    accusation: "از قانون گفتی. از نهاد رفتی.",
   },
 ];
 
@@ -271,7 +267,7 @@ export class NightmareGame {
 
     this.rig = createActor("kamran");
     this.scene.add(this.rig.root);
-    this.hud.objective.textContent = "به چهار آینه نزدیک شوید و حقیقت هر جریان را بشنوید.";
+    this.hud.objective.textContent = "چهار آینه. هر کدام یک تکه از امشب.";
     this.sync();
     this.camera.position.set(0, 1.85, 5.6);
     this.camera.lookAt(0, 1.3, -1);
@@ -388,7 +384,7 @@ export class NightmareGame {
         this.judgeLight.intensity = 6;
         (this.judge.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x445566);
         (this.judge.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.8;
-        this.hud.objective.textContent = "آینهٔ قاضی روشن شد. به جایگاه بروید.";
+        this.hud.objective.textContent = "آینهٔ قاضی روشن است.";
       } else {
         this.hud.objective.textContent = `آینه‌های دیده‌شده: ${this.usedCount} از ۴`;
       }
@@ -402,7 +398,7 @@ export class NightmareGame {
     this.hud.dialogue.classList.remove("hidden");
     this.hud.dialogue.innerHTML = `
       <h3>قاضی خودِ شماست</h3>
-      <p>در آینه، صورت کامران شریفی است — نه سرگرد، نه هیچ جریانی. پرسش روی سنگ نوشته می‌شود: <b>به چه چیزی وفادارید؟</b></p>
+      <p>در آینه صورت کامران شریفی است. پرسش کوتاه است: به چه وفادارید؟</p>
       <div class="row">
         <button class="btn" data-loy="unnamedPeople">به مردمی که هنوز اسم ندارند</button>
         <button class="btn" data-loy="unwrittenLaw">به قانونی که هنوز نوشته نشده</button>
@@ -421,7 +417,7 @@ export class NightmareGame {
     audio.playShatter();
     this.hud.dialogue.innerHTML = `
       <h3>آینه‌ها می‌شکنند</h3>
-      <p>تکه‌ها آینده‌هایی را نشان می‌دهند که هیچ‌کدام کامل نیستند: شهری آرام، دادگاهی دیگر، و پرونده‌ای که هنوز بسته نشده.</p>
+      <p>تکه‌ها چیزی نشان می‌دهند. هیچ‌کدام کامل نیست. پرونده هنوز باز است.</p>
       <button class="btn primary" id="nm-end">دیدن سرانجام این برش</button>
     `;
     for (const m of this.mirrors) {

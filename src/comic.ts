@@ -81,7 +81,7 @@ function panelArt(kind: number): string {
       <path d="M570 250c48 12 58 78 8 98" fill="none" stroke="#8a7058" stroke-width="9"/>
       <path d="M250 168c-30-40 10-70 40-40" fill="none" stroke="${amber}" stroke-width="3" opacity="0.7"/>
       <path d="M550 168c30-40-10-70-40-40" fill="none" stroke="${amber}" stroke-width="3" opacity="0.7"/>
-      <text x="400" y="140" text-anchor="middle" fill="${amber}" font-size="28" font-family="Vazirmatn">زنگ تلفن</text>
+      <text x="400" y="140" text-anchor="middle" fill="${amber}" font-size="28" font-family="Vazirmatn">خط داخلی</text>
       ${rainLines()}
     </svg>`;
   }
@@ -145,53 +145,48 @@ function panelArt(kind: number): string {
     <circle cx="382" cy="210" r="5" fill="#1a120c"/>
     <circle cx="418" cy="210" r="5" fill="#1a120c"/>
     <path d="M378 236c14 10 30 10 44 0" fill="none" stroke="#6a4a38" stroke-width="3"/>
-    <text x="400" y="90" text-anchor="middle" fill="${amber}" font-size="26" font-family="Vazirmatn">میهن‌پرست</text>
+    <text x="400" y="90" text-anchor="middle" fill="${amber}" font-size="26" font-family="Vazirmatn">پرونده</text>
     <rect x="70" y="300" width="150" height="90" fill="#efe4cf" opacity="0.9"/>
-    <text x="145" y="350" text-anchor="middle" fill="#1a120c" font-size="16" font-family="Vazirmatn">وظیفه؟</text>
+    <text x="145" y="350" text-anchor="middle" fill="#1a120c" font-size="16" font-family="Vazirmatn">امضا</text>
   </svg>`;
 }
 
 export const COMIC_PANELS: ComicPanel[] = [
   {
-    caption: "تهران — اواخر دههٔ ۱۳۴۰ — ساعت سه و هفده دقیقه",
-    monologue:
-      "باران روی شیشه می‌کوبد. شهر خواب است. من نه. در این اداره، شب هم شیفت دارد.",
+    caption: "تهران — اواخر دههٔ ۱۳۴۰ — ساعت ۳:۱۷",
+    monologue: "ساعت سه و هفده دقیقه. بارون بند نمیاد و این پرونده هم تموم نمی‌شه.",
     art: panelArt(0),
     sfx: "click",
   },
   {
     caption: "دفتر امنیت — خط داخلی",
     speech: {
-      text: "سرگرد فرهمند: شریفی؟ بیدارید؟ پرونده‌های طبقهٔ سوم تا صبح باید بسته شوند.",
+      text: "سرگرد فرهمند: شریفی. پرونده‌های طبقهٔ سوم تا صبح روی میز من باشد.",
       side: "right",
     },
-    monologue:
-      "صدایش مثل همیشه خشک است. انگار وجدان را هم می‌شود بایگانی کرد.",
+    monologue: "فرهمند هیچ‌وقت بلند حرف نمی‌زند. لازم هم نیست.",
     art: panelArt(1),
     sfx: "phone",
   },
   {
-    caption: "بایگانی — نام‌هایی که هنوز جوان‌اند",
-    monologue:
-      "کاغذها بوی نم و ترس می‌دهند. جرم‌شان در حاشیه نوشته شده: خواندن، حرف زدن، جمع شدن. من باید امضا کنم.",
+    caption: "بایگانی — طبقهٔ سوم",
+    monologue: "حاشیهٔ پرونده کوتاه است: خوانده، حرف زده، جمع شده. پای امضا جای خالی مانده.",
     art: panelArt(2),
     sfx: "paper",
   },
   {
     caption: "راهرو طبقهٔ سوم",
     speech: {
-      text: "نگهبان: سلول ۳-ب هنوز بازجویی نشده. دستور از بالاست.",
+      text: "نگهبان: ۳-ب هنوز بازجویی نشده. دستور از بالاست.",
       side: "left",
     },
-    monologue:
-      "چراغ سدیمی روی میله‌ها می‌لرزد. پشت یکی از این درها کسی نشسته که اسمش را در پرونده خوانده‌ام.",
+    monologue: "اسمش را در پرونده خوانده‌ام. پشت یکی از این درها نشسته.",
     art: panelArt(3),
     sfx: "click",
   },
   {
-    caption: "ترک میان وظیفه و وجدان",
-    monologue:
-      "سازمان مرا «میهن‌پرست» صدا می‌زند. آینه چیز دیگری می‌گوید. امشب همان ترک باریک راه می‌رود — و من باید انتخاب کنم از کدام طرفش رد شوم.",
+    caption: "پیش از ورود به ۳-ب",
+    monologue: "گزارش را می‌شود بست. آدم پشت در را نه.",
     art: panelArt(4),
     sfx: "guitar",
   },

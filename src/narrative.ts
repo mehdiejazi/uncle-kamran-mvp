@@ -55,8 +55,8 @@ export const STAGE_CHOICES: Record<
   { title: string; body: string; delta: Partial<NarrativeVars> }
 > = {
   quietEscape: {
-    title: "فرار بی‌سر و صدا و سوزاندن پرونده‌ها",
-    body: "دانشجو از در پشتی بیرون می‌رود. کاغذها در سطل فلزی می‌سوزند. هیچ گزارشی امشب کامل نمی‌شود.",
+    title: "خروج از در پشتی. پرونده بسوزد.",
+    body: "دانشجو از در پشتی می‌رود. کاغذها در سطل فلزی می‌سوزند. گزارش امشب ناقص می‌ماند.",
     delta: {
       publicTrust: 8,
       politicalLegitimacy: -7,
@@ -67,8 +67,8 @@ export const STAGE_CHOICES: Record<
     },
   },
   falseReport: {
-    title: "هشدار دادن به سرگرد فرهمند با گزارش ساختگی",
-    body: "تلفن را برمی‌دارید. می‌گویید سلول خالی بوده و انتقال دروغین ثبت شده. فرهمند باور می‌کند — فعلاً.",
+    title: "گزارش ساختگی به سرگرد فرهمند",
+    body: "گوشی را برمی‌دارید. می‌گویید سلول خالی بوده. فرهمند یادداشت می‌کند. فعلاً.",
     delta: {
       publicTrust: -5,
       politicalLegitimacy: 7,
@@ -86,7 +86,7 @@ export const LOYALTY_CHOICES: Record<
 > = {
   unnamedPeople: {
     title: "به مردمی که هنوز اسم ندارند",
-    body: "نه به پرچم. به کسی که فردا پشت همین میله‌ها می‌ایستد و هنوز نمی‌داند نامش در کدام پرونده است.",
+    body: "به کسی که فردا پشت همین میله‌ها می‌ایستد. هنوز اسمش در پرونده نیست.",
     delta: {
       publicTrust: 9,
       politicalLegitimacy: -4,
@@ -98,7 +98,7 @@ export const LOYALTY_CHOICES: Record<
   },
   unwrittenLaw: {
     title: "به قانونی که هنوز نوشته نشده",
-    body: "قانون امروز ابزار است. وفاداری من به قاعده‌ای است که هیچ جناحی هنوز جرئت نوشتنش را ندارد.",
+    body: "قانون امروز ابزار است. قاعده‌ای که هیچ جناحی ننوشته، هنوز مانده.",
     delta: {
       publicTrust: 2,
       politicalLegitimacy: 5,
@@ -110,7 +110,7 @@ export const LOYALTY_CHOICES: Record<
   },
   refusingLie: {
     title: "به سکوتی که نمی‌گذارد دروغ بلند شود",
-    body: "من قهرمان هیچ جریانی نیستم. فقط نمی‌توانم گزارشی را امضا کنم که حقیقت را خفه کند.",
+    body: "گزارشی را که حقیقت را پاک کند، امضا نمی‌کنم.",
     delta: {
       publicTrust: 5,
       politicalLegitimacy: -2,

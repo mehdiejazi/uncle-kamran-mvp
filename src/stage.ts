@@ -153,6 +153,7 @@ export class StageGame {
   private student: ActorRig;
   private guards: Guard[] = [];
   private rain: THREE.LineSegments;
+  private windowRain: THREE.LineSegments[] = [];
   private tracers: { line: THREE.Line; life: number }[] = [];
   private muzzle: THREE.PointLight;
   private flash = 0;
@@ -219,11 +220,18 @@ export class StageGame {
     const woodMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.8 });
     const metalMat = new THREE.MeshStandardMaterial({ map: metal, metalness: 0.45, roughness: 0.5 });
 
-    // Outer shell
-    addBox(0, -2.4, 18, 0.5, 3.4, brickMat);
-    addBox(0, 43.2, 18, 0.5, 3.4, brickMat);
-    addBox(-8.6, 20, 0.5, 46, 3.4, brickMat);
-    addBox(8.6, 20, 0.5, 46, 3.4, brickMat);
+    // Outer shell with window gaps so rain stays outside and is only seen through glass.
+    this.addExteriorWallX(0, -2.4, 18, brickMat, [-4.2, 4.2]);
+    this.addExteriorWallX(0, 43.2, 18, brickMat, [-3.4, 3.4]);
+    this.addExteriorWallZ(-8.6, 20, 46, brickMat, [2, 10, 18, 26, 34, 40]);
+    this.addExteriorWallZ(8.6, 20, 46, brickMat, [2, 10, 18, 26, 34, 40]);
+
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(18.4, 0.28, 46.4),
+      new THREE.MeshStandardMaterial({ color: 0x14110e, roughness: 1 }),
+    );
+    roof.position.set(0, 3.54, 20.4);
+    this.scene.add(roof);
 
     // Start office
     addBox(-4.2, 4, 0.4, 12, 3.4, wallMat);
@@ -353,23 +361,15 @@ export class StageGame {
     ]);
 
     const rainGeo = new THREE.BufferGeometry();
-    const rainCount = 500;
+    const rainCount = 420;
     const pos = new Float32Array(rainCount * 6);
     for (let i = 0; i < rainCount; i++) {
-      const x = (Math.random() - 0.5) * 20;
-      const y = Math.random() * 8;
-      const z = Math.random() * 46 - 2;
-      pos[i * 6] = x;
-      pos[i * 6 + 1] = y;
-      pos[i * 6 + 2] = z;
-      pos[i * 6 + 3] = x - 0.05;
-      pos[i * 6 + 4] = y - 0.45;
-      pos[i * 6 + 5] = z;
+      this.writeRainDrop(pos, i, this.randomOutsideRain());
     }
     rainGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     this.rain = new THREE.LineSegments(
       rainGeo,
-      new THREE.LineBasicMaterial({ color: 0x9bb0c0, transparent: true, opacity: 0.28 }),
+      new THREE.LineBasicMaterial({ color: 0x9bb0c0, transparent: true, opacity: 0.34 }),
     );
     this.scene.add(this.rain);
 
@@ -388,7 +388,15 @@ export class StageGame {
     this.syncPlayerMesh();
   }
 
-  debugState(): { x: number; z: number; hasKey: boolean; cellOpen: boolean; freed: boolean; hp: number } {
+  debugState(): {
+    x: number;
+    z: number;
+    hasKey: boolean;
+    cellOpen: boolean;
+    freed: boolean;
+    hp: number;
+    rainInside: number;
+  } {
     return {
       x: this.player.x,
       z: this.player.z,
@@ -396,7 +404,19 @@ export class StageGame {
       cellOpen: this.cellOpen,
       freed: this.freed,
       hp: this.player.hp,
+      rainInside: this.debugRainInsideCount(),
     };
+  }
+
+  debugRainInsideCount(): number {
+    let inside = 0;
+    const countDrop = (attr: THREE.BufferAttribute) => {
+      for (let i = 0; i < attr.count; i += 2) {
+        if (this.isInsideBuilding(attr.getX(i), attr.getY(i), attr.getZ(i))) inside += 1;
+      }
+    };
+    countDrop(this.rain.geometry.getAttribute("position") as THREE.BufferAttribute);
+    return inside;
   }
 
   setPaused(v: boolean): void {
@@ -735,7 +755,7 @@ export class StageGame {
       this.hasKey = true;
       this.keyMesh.visible = false;
       audio.playPaper();
-      this.hud.objective.textContent = "کلید سلول ۳-ب را برداشتید. به انتهای راهرو بروید.";
+      this.hud.objective.textContent = "کلید ۳-ب دستتان است. انتهای راهرو.";
       return;
     }
     if (!this.radioUsed && Math.hypot(p.x + 3.2, p.z - 2.2) < 1.5) {
@@ -750,7 +770,7 @@ export class StageGame {
     }
     if (!this.cellOpen && Math.hypot(p.x - 0, p.z - 36.1) < 1.7) {
       if (!this.hasKey) {
-        this.hud.prompt.textContent = "در قفل است — کلید در دفتر است";
+        this.hud.prompt.textContent = "قفل است. کلید در دفتر مانده.";
         return;
       }
       this.cellOpen = true;
@@ -771,10 +791,10 @@ export class StageGame {
     this.hud.dialogue.classList.remove("hidden");
     this.hud.dialogue.innerHTML = `
       <h3>دانشجو</h3>
-      <p>اگر مرا بیرون ببرید، پرونده‌ام را هم باید بسوزانید. یا می‌توانید به سرگرد دروغ بگویید. هر دو راه خون کمتری دارد — و هیچ‌کدام پاک نیست.</p>
+      <p>اگر بروم، پرونده باید بسوزد. یا به فرهمند دروغ بگویید. هیچ‌کدام تمیز نیست.</p>
       <div class="row">
-        <button class="btn primary" data-choice="quietEscape">فرار بی‌سر و صدا و سوزاندن پرونده‌ها</button>
-        <button class="btn" data-choice="falseReport">هشدار دادن به سرگرد فرهمند با گزارش ساختگی</button>
+        <button class="btn primary" data-choice="quietEscape">خروج از در پشتی. پرونده بسوزد.</button>
+        <button class="btn" data-choice="falseReport">گزارش ساختگی به سرگرد فرهمند</button>
       </div>
     `;
     this.hud.dialogue.querySelectorAll("button").forEach((btn) => {
@@ -792,14 +812,14 @@ export class StageGame {
     const p = this.player;
     let text = "";
     if (!this.hasKey && Math.hypot(p.x - 3.1, p.z - 2.4) < 1.5) text = "E / تعامل — برداشتن کلید";
-    else if (!this.radioUsed && Math.hypot(p.x + 3.2, p.z - 2.2) < 1.5) text = "E / تعامل — روشن کردن رادیو برای انحراف نگهبان";
+    else if (!this.radioUsed && Math.hypot(p.x + 3.2, p.z - 2.2) < 1.5) text = "E / تعامل — روشن کردن رادیو";
     else if (!this.cellOpen && Math.hypot(p.x, p.z - 36.1) < 1.7)
-      text = this.hasKey ? "E / تعامل — باز کردن سلول ۳-ب" : "سلول ۳-ب قفل است";
-    else if (this.cellOpen && !this.freed && Math.hypot(p.x, p.z - 39.2) < 1.8) text = "E / تعامل — صحبت با زندانی";
+      text = this.hasKey ? "E / تعامل — باز کردن ۳-ب" : "۳-ب قفل است";
+    else if (this.cellOpen && !this.freed && Math.hypot(p.x, p.z - 39.2) < 1.8) text = "E / تعامل — حرف زدن با زندانی";
     else if (!this.player.inCover) {
       for (const c of this.covers) {
         if (Math.hypot(p.x - c.x, p.z - c.z) < 1.35) {
-          text = "C / پناه — رفتن پشت سنگر";
+          text = "C / پناه — پشت سنگر";
           break;
         }
       }
@@ -812,24 +832,224 @@ export class StageGame {
     this.hud.hp.style.width = `${this.player.hp}%`;
     this.hud.adrenaline.style.width = `${this.adrenaline}%`;
     this.hud.vars.textContent = this.cb.varsText();
-    if (!this.hasKey) this.hud.objective.textContent = "کلید را از دفتر بردارید، به سلول ۳-ب برسید، زندانی را آزاد کنید.";
-    else if (!this.cellOpen) this.hud.objective.textContent = "با کلید به سلول ۳-ب بروید. می‌توانید مخفیانه یا درگیر شوید.";
-    else if (!this.freed) this.hud.objective.textContent = "وارد سلول شوید و با دانشجو حرف بزنید.";
+    if (!this.hasKey) this.hud.objective.textContent = "کلید ۳-ب در دفتر است. بعد بروید سراغ سلول.";
+    else if (!this.cellOpen) this.hud.objective.textContent = "با کلید به ۳-ب بروید. راهرو شلوغ است.";
+    else if (!this.freed) this.hud.objective.textContent = "۳-ب باز است. زندانی هنوز آنجاست.";
   }
 
   private updateRain(dt: number): void {
-    const attr = this.rain.geometry.getAttribute("position") as THREE.BufferAttribute;
+    this.advanceRain(this.rain, dt, 9, 8, true);
+    for (const streaks of this.windowRain) {
+      this.advanceRain(streaks, dt, 2.4, 1.5, false);
+    }
+  }
+
+  private advanceRain(
+    lines: THREE.LineSegments,
+    dt: number,
+    speed: number,
+    resetHeight: number,
+    recycleOutside: boolean,
+  ): void {
+    const attr = lines.geometry.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < attr.count; i += 2) {
-      let y = attr.getY(i) - dt * 9;
-      let y2 = attr.getY(i + 1) - dt * 9;
-      if (y < 0) {
-        y += 8;
-        y2 += 8;
+      let y = attr.getY(i) - dt * speed;
+      let y2 = attr.getY(i + 1) - dt * speed;
+      if (y < (recycleOutside ? 0 : 0.95)) {
+        y += resetHeight;
+        y2 += resetHeight;
       }
       attr.setY(i, y);
       attr.setY(i + 1, y2);
+      if (recycleOutside && this.isInsideBuilding(attr.getX(i), y, attr.getZ(i))) {
+        this.writeRainDrop(attr.array as Float32Array, i / 2, this.randomOutsideRain());
+      }
     }
     attr.needsUpdate = true;
+  }
+
+  private isInsideBuilding(x: number, y: number, z: number): boolean {
+    return x > -8.42 && x < 8.42 && z > -2.22 && z < 43.02 && y >= -0.05 && y <= 3.5;
+  }
+
+  private randomOutsideRain(): { x: number; y: number; z: number } {
+    const y = 0.4 + Math.random() * 7.2;
+    const band = Math.floor(Math.random() * 4);
+    if (band === 0) return { x: -9.15 - Math.random() * 4.6, y, z: -6 + Math.random() * 54 };
+    if (band === 1) return { x: 9.15 + Math.random() * 4.6, y, z: -6 + Math.random() * 54 };
+    if (band === 2) return { x: -13 + Math.random() * 26, y, z: -2.7 - Math.random() * 4.4 };
+    return { x: -13 + Math.random() * 26, y, z: 43.5 + Math.random() * 4.4 };
+  }
+
+  private writeRainDrop(
+    pos: Float32Array,
+    index: number,
+    drop: { x: number; y: number; z: number },
+  ): void {
+    const o = index * 6;
+    pos[o] = drop.x;
+    pos[o + 1] = drop.y;
+    pos[o + 2] = drop.z;
+    pos[o + 3] = drop.x - 0.05;
+    pos[o + 4] = drop.y - 0.45;
+    pos[o + 5] = drop.z;
+  }
+
+  private addExteriorWallX(
+    cx: number,
+    z: number,
+    width: number,
+    mat: THREE.Material,
+    windowCenters: number[],
+  ): void {
+    this.addGappedWall("x", z, cx, width, mat, windowCenters);
+  }
+
+  private addExteriorWallZ(
+    x: number,
+    cz: number,
+    depth: number,
+    mat: THREE.Material,
+    windowCenters: number[],
+  ): void {
+    this.addGappedWall("z", x, cz, depth, mat, windowCenters);
+  }
+
+  private addGappedWall(
+    axis: "x" | "z",
+    fixed: number,
+    center: number,
+    length: number,
+    mat: THREE.Material,
+    windowCenters: number[],
+  ): void {
+    const half = length / 2;
+    const start = center - half;
+    const end = center + half;
+    const gap = 1.45;
+    const sill = 1.05;
+    const head = 2.45;
+    const thickness = 0.5;
+    const cuts = windowCenters
+      .map((c) => ({ a: c - gap / 2, b: c + gap / 2 }))
+      .sort((p, q) => p.a - q.a);
+
+    const addSeg = (a: number, b: number, y: number, h: number) => {
+      if (b - a < 0.05 || h < 0.05) return;
+      const mid = (a + b) / 2;
+      const span = b - a;
+      if (axis === "x") this.addSolidBox(mid, fixed, span, thickness, h, mat, y);
+      else this.addSolidBox(fixed, mid, thickness, span, h, mat, y);
+    };
+
+    let cursor = start;
+    for (const cut of cuts) {
+      addSeg(cursor, cut.a, 0, 3.4);
+      addSeg(cut.a, cut.b, 0, sill);
+      addSeg(cut.a, cut.b, head, 3.4 - head);
+      this.addWindow(axis, fixed, (cut.a + cut.b) / 2, gap, head - sill, sill);
+      cursor = cut.b;
+    }
+    addSeg(cursor, end, 0, 3.4);
+  }
+
+  private addSolidBox(
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    mat: THREE.Material,
+    y: number,
+  ): void {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y + h / 2, z);
+    this.scene.add(mesh);
+    this.walls.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+    this.losWalls.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+  }
+
+  private addWindow(
+    axis: "x" | "z",
+    wall: number,
+    along: number,
+    width: number,
+    height: number,
+    sill: number,
+  ): void {
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(width - 0.08, height - 0.08),
+      new THREE.MeshStandardMaterial({
+        color: 0x8aa0b0,
+        transparent: true,
+        opacity: 0.22,
+        roughness: 0.12,
+        metalness: 0.15,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const outward = axis === "x" ? Math.sign(wall === 0 ? -1 : wall) || -1 : Math.sign(wall) || 1;
+    if (axis === "x") {
+      glass.position.set(along, sill + height / 2, wall + outward * 0.02);
+    } else {
+      glass.rotation.y = Math.PI / 2;
+      glass.position.set(wall + outward * 0.02, sill + height / 2, along);
+    }
+    this.scene.add(glass);
+
+    glass.position.add(
+      axis === "x" ? new THREE.Vector3(0, 0, outward * 0.03) : new THREE.Vector3(outward * 0.03, 0, 0),
+    );
+
+    const streakCount = 10;
+    const spos = new Float32Array(streakCount * 6);
+    for (let i = 0; i < streakCount; i++) {
+      const t = (i + 0.5) / streakCount;
+      const y = sill + 0.15 + Math.random() * (height - 0.3);
+      if (axis === "x") {
+        const x = along - width / 2 + t * width;
+        const z = wall + outward * 0.06;
+        spos[i * 6] = x;
+        spos[i * 6 + 1] = y;
+        spos[i * 6 + 2] = z;
+        spos[i * 6 + 3] = x - 0.02;
+        spos[i * 6 + 4] = y - 0.22;
+        spos[i * 6 + 5] = z;
+      } else {
+        const z = along - width / 2 + t * width;
+        const x = wall + outward * 0.06;
+        spos[i * 6] = x;
+        spos[i * 6 + 1] = y;
+        spos[i * 6 + 2] = z;
+        spos[i * 6 + 3] = x;
+        spos[i * 6 + 4] = y - 0.22;
+        spos[i * 6 + 5] = z - 0.02;
+      }
+    }
+    const sgeo = new THREE.BufferGeometry();
+    sgeo.setAttribute("position", new THREE.BufferAttribute(spos, 3));
+    const streaks = new THREE.LineSegments(
+      sgeo,
+      new THREE.LineBasicMaterial({ color: 0xb7c6d2, transparent: true, opacity: 0.38 }),
+    );
+    this.scene.add(streaks);
+    this.windowRain.push(streaks);
+
+    if (axis === "x") {
+      this.walls.push({
+        minX: along - width / 2,
+        maxX: along + width / 2,
+        minZ: wall - 0.25,
+        maxZ: wall + 0.25,
+      });
+    } else {
+      this.walls.push({
+        minX: wall - 0.25,
+        maxX: wall + 0.25,
+        minZ: along - width / 2,
+        maxZ: along + width / 2,
+      });
+    }
   }
 
   private updateCamera(): void {

@@ -124,7 +124,7 @@ function showTitle(): void {
     <section class="screen title-screen" dir="rtl">
       <p class="title-kicker">برش قابل بازی — نسخهٔ آزمایشی</p>
       <h1>عمو کامران:<br/>تهران — راه سوم</h1>
-      <p class="title-sub">یک نوآر سیاسی در تهران اواخر دههٔ ۱۳۴۰. یک پیش‌درآمد مصور، یک طبقهٔ بازداشت، و یک کابوس. نه کل پرونده — فقط همان ترکی که امشب باز می‌شود.</p>
+      <p class="title-sub">تهران، اواخر دههٔ ۱۳۴۰. یک پیش‌درآمد، یک طبقهٔ بازداشت، یک کابوس. پرونده امشب بسته نمی‌شود.</p>
       <div class="title-actions">
         <button class="btn primary" id="btn-start">شروع از پیش‌درآمد</button>
         <button class="btn" id="btn-comic">پیش‌درآمد: ساعت سه و هفده دقیقه</button>
@@ -196,7 +196,7 @@ function hudShell(kind: "stage" | "nightmare"): void {
       <div class="crosshair"></div>
       <div class="alert-pill" id="alert">${kind === "stage" ? "گشت" : ""}</div>
       <div class="prompt hidden" id="prompt"></div>
-      <div class="lock-hint" id="lock-hint">${touch ? "برای نگاه، سمت چپ صفحه را بکشید" : "برای نگاه، روی تصویر کلیک کنید — ESC توقف"}</div>
+      <div class="lock-hint" id="lock-hint">${touch ? "برای نگاه، صفحه را بکشید" : "برای نگاه کلیک کنید — ESC توقف"}</div>
       ${
         kind === "stage"
           ? `<div class="bars">
@@ -210,7 +210,7 @@ function hudShell(kind: "stage" | "nightmare"): void {
       <div class="dialogue hidden" id="dialogue"></div>
       <div class="pause hidden" id="pause">
         <h2>توقف</h2>
-        <p>بازی ایستاده است. برای ادامه، دکمه را بزنید یا دوباره ESC.</p>
+        <p>بازی ایستاده. برای ادامه دکمه را بزنید یا ESC.</p>
         <div class="row">
           <button class="btn primary" id="resume">ادامه</button>
           <button class="btn" id="to-title">بازگشت به عنوان</button>
@@ -218,7 +218,7 @@ function hudShell(kind: "stage" | "nightmare"): void {
       </div>
       <div class="death hidden" id="death">
         <h2>کامران افتاد</h2>
-        <p>نگهبان‌ها طبقه را پس گرفتند. می‌توانید همین مرحله را دوباره شروع کنید.</p>
+        <p>طبقه دوباره دست نگهبان‌هاست. می‌شود از اول رفت.</p>
         <button class="btn primary" id="retry">تلاش دوباره</button>
       </div>
       ${
@@ -308,7 +308,7 @@ function showNightmare(fromChoice?: StageChoice): void {
   if (fromChoice) {
     const d = ui.querySelector("#dialogue")!;
     d.classList.remove("hidden");
-    d.innerHTML = `<h3>پس از انتخاب</h3><p>${STAGE_CHOICES[fromChoice].body}</p><button class="btn primary" id="enter-nm">ورود به کابوس</button>`;
+    d.innerHTML = `<h3>بعد از انتخاب</h3><p>${STAGE_CHOICES[fromChoice].body}</p><button class="btn primary" id="enter-nm">ورود به کابوس</button>`;
     d.querySelector("#enter-nm")?.addEventListener("click", () => d.classList.add("hidden"));
   }
   const nm = new NightmareGame(
@@ -346,11 +346,11 @@ function showSummary(choice: LoyaltyChoice): void {
   ui.innerHTML = `
     <section class="screen title-screen" dir="rtl">
       <div class="summary">
-        <h2>پایان برش آزمایشی</h2>
+        <h2>پایان این برش</h2>
         <p>${LOYALTY_CHOICES[choice].body}</p>
-        <p>شش متغیر روایت پس از این انتخاب:</p>
+        <p>وضع روایت بعد از این انتخاب:</p>
         <div class="var-grid">${cards}</div>
-        <p>فصل‌های کامل کانون پس از این نسخهٔ آزمایشی می‌آیند. این فقط یک کامیک، یک مرحله، و یک کابوس بود.</p>
+        <p>باقی پرونده برای بعد می‌ماند. امشب همین بود.</p>
         <button class="btn primary" id="replay">تکرار تجربه</button>
       </div>
       <div class="grain"></div>
