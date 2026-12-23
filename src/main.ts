@@ -14,6 +14,12 @@ import {
   type NarrativeVars,
   type StageChoice,
 } from "./narrative";
+import {
+  enterFullscreenFromGesture,
+  onFullscreenChange,
+  syncFullscreenButton,
+  toggleFullscreen,
+} from "./fullscreen";
 import { NightmareGame } from "./nightmare";
 import { StageGame } from "./stage";
 
@@ -25,16 +31,27 @@ app.innerHTML = `
   <canvas id="gl"></canvas>
   <div id="ui"></div>
   <button class="btn mute-btn" id="mute">صدا: روشن</button>
+  <button class="btn fs-btn" id="fullscreen" type="button" aria-pressed="false" aria-label="تمام‌صفحه" title="تمام‌صفحه">
+    <span class="fs-icon" aria-hidden="true">⛶</span>
+    <span class="fs-label">تمام‌صفحه</span>
+  </button>
 `;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#gl")!;
 const ui = document.querySelector<HTMLDivElement>("#ui")!;
 const muteBtn = document.querySelector<HTMLButtonElement>("#mute")!;
+const fullscreenBtn = document.querySelector<HTMLButtonElement>("#fullscreen")!;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+function viewportSize(): { w: number; h: number } {
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(canvas.clientWidth || vv?.width || window.innerWidth));
+  const h = Math.max(1, Math.round(canvas.clientHeight || vv?.height || window.innerHeight));
+  return { w, h };
+}
 
 const input = new Input(canvas);
 let vars: NarrativeVars = defaultVars();
@@ -52,14 +69,32 @@ function varsLine(): string {
 }
 
 function resize(): void {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  renderer.setSize(w, h);
+  const { w, h } = viewportSize();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  renderer.setSize(w, h, false);
   stage?.resize(w, h);
   nightmare?.resize(w, h);
   titleCam && ((titleCam.aspect = w / h), titleCam.updateProjectionMatrix());
 }
-window.addEventListener("resize", resize);
+
+function scheduleResize(): void {
+  resize();
+  requestAnimationFrame(() => {
+    resize();
+    requestAnimationFrame(resize);
+  });
+}
+
+window.addEventListener("resize", scheduleResize);
+window.addEventListener("orientationchange", scheduleResize);
+window.visualViewport?.addEventListener("resize", scheduleResize);
+window.visualViewport?.addEventListener("scroll", scheduleResize);
+onFullscreenChange(() => {
+  syncFullscreenButton(fullscreenBtn);
+  scheduleResize();
+});
+syncFullscreenButton(fullscreenBtn);
+resize();
 
 async function ensureAudio(): Promise<void> {
   await audio.unlock();
@@ -69,6 +104,13 @@ muteBtn.addEventListener("click", async () => {
   await ensureAudio();
   const muted = audio.toggleMute();
   muteBtn.textContent = muted ? "صدا: خاموش" : "صدا: روشن";
+});
+
+fullscreenBtn.addEventListener("click", () => {
+  void toggleFullscreen().then(() => {
+    syncFullscreenButton(fullscreenBtn);
+    scheduleResize();
+  });
 });
 
 function showTitle(): void {
@@ -93,10 +135,13 @@ function showTitle(): void {
       <div class="vignette"></div>
     </section>
   `;
-  const go = async (fn: () => void) => {
-    await ensureAudio();
-    audio.playClick();
-    fn();
+  const go = (fn: () => void) => {
+    if (input.isTouch) enterFullscreenFromGesture();
+    void (async () => {
+      await ensureAudio();
+      audio.playClick();
+      fn();
+    })();
   };
   ui.querySelector("#btn-start")?.addEventListener("click", () => void go(showComic));
   ui.querySelector("#btn-comic")?.addEventListener("click", () => void go(showComic));
@@ -108,7 +153,8 @@ function setupTitleScene(): void {
   titleScene = new THREE.Scene();
   titleScene.background = new THREE.Color(0x0b0908);
   titleScene.fog = new THREE.FogExp2(0x0b0908, 0.05);
-  titleCam = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 40);
+  const { w, h } = viewportSize();
+  titleCam = new THREE.PerspectiveCamera(50, w / h, 0.1, 40);
   titleCam.position.set(0, 1.6, 6);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(20, 20),
@@ -132,7 +178,10 @@ function showComic(): void {
   screen = "comic";
   document.body.classList.remove("playing");
   canvas.style.visibility = "hidden";
-  comic = new ComicPlayer(ui, () => showStage());
+  comic = new ComicPlayer(ui, () => {
+    if (input.isTouch) enterFullscreenFromGesture();
+    showStage();
+  });
   comic.start();
 }
 
@@ -192,7 +241,10 @@ function hudShell(kind: "stage" | "nightmare"): void {
   canvas.addEventListener("click", onCanvasClick);
   ui.querySelector("#resume")?.addEventListener("click", () => setPaused(false));
   ui.querySelector("#to-title")?.addEventListener("click", () => showTitle());
-  ui.querySelector("#retry")?.addEventListener("click", () => showStage());
+  ui.querySelector("#retry")?.addEventListener("click", () => {
+    if (input.isTouch) enterFullscreenFromGesture();
+    showStage();
+  });
 }
 
 function onCanvasClick(): void {
@@ -238,7 +290,10 @@ function showStage(): void {
       },
     },
   );
-  stage.resize(window.innerWidth, window.innerHeight);
+  {
+    const { w, h } = viewportSize();
+    stage.resize(w, h);
+  }
 }
 
 function showNightmare(fromChoice?: StageChoice): void {
@@ -271,7 +326,10 @@ function showNightmare(fromChoice?: StageChoice): void {
     },
   );
   nightmare = nm;
-  nightmare.resize(window.innerWidth, window.innerHeight);
+  {
+    const { w, h } = viewportSize();
+    nightmare.resize(w, h);
+  }
   if (fromChoice) nightmare.setPaused(true);
   ui.querySelector("#enter-nm")?.addEventListener("click", () => nightmare?.setPaused(false));
 }
@@ -300,6 +358,7 @@ function showSummary(choice: LoyaltyChoice): void {
     </section>
   `;
   ui.querySelector("#replay")?.addEventListener("click", () => {
+    if (input.isTouch) enterFullscreenFromGesture();
     vars = defaultVars();
     showTitle();
   });

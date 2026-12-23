@@ -37,13 +37,25 @@ html,
 body,
 #app {
   margin: 0;
+  padding: 0;
   width: 100%;
+  width: 100vw;
   height: 100%;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
   background: var(--ink);
   color: var(--paper);
   font-family: "Vazirmatn", "Noto Sans Arabic", sans-serif;
   direction: rtl;
+}
+
+html,
+body {
+  position: fixed;
+  inset: 0;
 }
 
 button,
@@ -53,6 +65,11 @@ input {
 
 #app {
   position: relative;
+}
+
+#ui {
+  position: absolute;
+  inset: 0;
 }
 
 #gl {
@@ -173,16 +190,32 @@ input {
   background: transparent;
 }
 
-.mute-btn {
+.mute-btn,
+.fs-btn {
   position: absolute;
   top: calc(12px + var(--safe-t));
-  left: 12px;
   z-index: 20;
 }
 
-body.playing .mute-btn {
+.mute-btn {
+  left: calc(12px + env(safe-area-inset-left, 0px));
+}
+
+.fs-btn {
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fs-btn .fs-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+body.playing .mute-btn,
+body.playing .fs-btn {
   top: calc(12px + var(--safe-t));
-  left: 12px;
   padding: 8px 10px;
   font-size: 12px;
 }
@@ -198,12 +231,12 @@ body.playing .mute-btn {
   position: relative;
   display: grid;
   place-items: center;
-  padding: 18px 14px 8px;
+  padding: calc(52px + var(--safe-t)) 14px 8px;
 }
 
 .comic-panel {
   width: min(920px, 100%);
-  height: min(72vh, 620px);
+  height: min(72vh, 72dvh, 620px);
   border: 3px solid #1c1612;
   box-shadow: 0 0 0 1px #3a2c20, 0 20px 60px rgba(0, 0, 0, 0.55);
   background: #100d0b;
@@ -280,7 +313,7 @@ body.playing .mute-btn {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  padding: calc(10px + var(--safe-t)) 12px 0;
+  padding: calc(52px + var(--safe-t)) 12px 0;
 }
 
 .objective,
@@ -312,7 +345,7 @@ body.playing .mute-btn {
 .bars {
   position: absolute;
   left: 12px;
-  top: calc(92px + var(--safe-t));
+  top: calc(128px + var(--safe-t));
   width: min(220px, 42vw);
   display: grid;
   gap: 6px;
@@ -529,7 +562,13 @@ body.playing .mute-btn {
     width: 42vw;
   }
   .comic-panel {
-    height: min(68vh, 560px);
+    height: min(68vh, 68dvh, 560px);
+  }
+  .fs-btn .fs-label {
+    display: none;
+  }
+  body.playing .fs-btn {
+    padding: 8px 10px;
   }
   .speech,
   .caption,
