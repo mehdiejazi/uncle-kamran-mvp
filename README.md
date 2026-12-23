@@ -2,6 +2,8 @@
 
 MVP مرورگر سه‌بعدی: یک پیش‌درآمد مصور، یک مرحلهٔ طبقهٔ سوم، و کابوس دادگاه آینه‌ها.
 
+نسخهٔ زنده: https://mehdiejazi.github.io/uncle-kamran-mvp/
+
 ```bash
 npm install
 npm run dev
