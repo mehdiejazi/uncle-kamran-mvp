@@ -1,0 +1,375 @@
+import "./style.css";
+import * as THREE from "three";
+import { audio } from "./audio";
+import { ComicPlayer } from "./comic";
+import { Input } from "./input";
+import {
+  applyDelta,
+  defaultVars,
+  LOYALTY_CHOICES,
+  STAGE_CHOICES,
+  VAR_KEYS,
+  VAR_LABELS,
+  type LoyaltyChoice,
+  type NarrativeVars,
+  type StageChoice,
+} from "./narrative";
+import { NightmareGame } from "./nightmare";
+import { StageGame } from "./stage";
+
+type Screen = "title" | "comic" | "stage" | "nightmare" | "summary";
+
+const app = document.querySelector<HTMLDivElement>("#app")!;
+
+app.innerHTML = `
+  <canvas id="gl"></canvas>
+  <div id="ui"></div>
+  <button class="btn mute-btn" id="mute">صدا: روشن</button>
+`;
+
+const canvas = document.querySelector<HTMLCanvasElement>("#gl")!;
+const ui = document.querySelector<HTMLDivElement>("#ui")!;
+const muteBtn = document.querySelector<HTMLButtonElement>("#mute")!;
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const input = new Input(canvas);
+let vars: NarrativeVars = defaultVars();
+let screen: Screen = "title";
+let comic: ComicPlayer | null = null;
+let stage: StageGame | null = null;
+let nightmare: NightmareGame | null = null;
+let last = performance.now();
+let titleScene: THREE.Scene | null = null;
+let titleCam: THREE.PerspectiveCamera | null = null;
+let pausedUi = false;
+
+function varsLine(): string {
+  return VAR_KEYS.map((k) => `${VAR_LABELS[k]} ${vars[k]}`).join(" · ");
+}
+
+function resize(): void {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  renderer.setSize(w, h);
+  stage?.resize(w, h);
+  nightmare?.resize(w, h);
+  titleCam && ((titleCam.aspect = w / h), titleCam.updateProjectionMatrix());
+}
+window.addEventListener("resize", resize);
+
+async function ensureAudio(): Promise<void> {
+  await audio.unlock();
+}
+
+muteBtn.addEventListener("click", async () => {
+  await ensureAudio();
+  const muted = audio.toggleMute();
+  muteBtn.textContent = muted ? "صدا: خاموش" : "صدا: روشن";
+});
+
+function showTitle(): void {
+  cleanupPlay();
+  screen = "title";
+  audio.setMode("title");
+  document.body.classList.remove("bullet-time", "playing");
+  canvas.style.visibility = "visible";
+  setupTitleScene();
+  ui.innerHTML = `
+    <section class="screen title-screen" dir="rtl">
+      <p class="title-kicker">برش قابل بازی — نسخهٔ آزمایشی</p>
+      <h1>عمو کامران:<br/>تهران — راه سوم</h1>
+      <p class="title-sub">یک نوآر سیاسی در تهران اواخر دههٔ ۱۳۴۰. یک پیش‌درآمد مصور، یک طبقهٔ بازداشت، و یک کابوس. نه کل پرونده — فقط همان ترکی که امشب باز می‌شود.</p>
+      <div class="title-actions">
+        <button class="btn primary" id="btn-start">شروع از پیش‌درآمد</button>
+        <button class="btn" id="btn-comic">پیش‌درآمد: ساعت سه و هفده دقیقه</button>
+        <button class="btn" id="btn-stage">فصل اول: زندانیان طبقه سوم</button>
+        <button class="btn" id="btn-night">کابوس اول: دادگاه آینه‌ها</button>
+      </div>
+      <div class="grain"></div>
+      <div class="vignette"></div>
+    </section>
+  `;
+  const go = async (fn: () => void) => {
+    await ensureAudio();
+    audio.playClick();
+    fn();
+  };
+  ui.querySelector("#btn-start")?.addEventListener("click", () => void go(showComic));
+  ui.querySelector("#btn-comic")?.addEventListener("click", () => void go(showComic));
+  ui.querySelector("#btn-stage")?.addEventListener("click", () => void go(showStage));
+  ui.querySelector("#btn-night")?.addEventListener("click", () => void go(() => showNightmare()));
+}
+
+function setupTitleScene(): void {
+  titleScene = new THREE.Scene();
+  titleScene.background = new THREE.Color(0x0b0908);
+  titleScene.fog = new THREE.FogExp2(0x0b0908, 0.05);
+  titleCam = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 40);
+  titleCam.position.set(0, 1.6, 6);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(20, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 0.9 }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  titleScene.add(floor);
+  const lamp = new THREE.PointLight(0xffb15a, 12, 16, 1.5);
+  lamp.position.set(1.5, 3, 2);
+  titleScene.add(lamp, new THREE.AmbientLight(0x665544, 0.3));
+  const silhouette = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.35, 1.1, 4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x161310, roughness: 0.8 }),
+  );
+  silhouette.position.set(0.2, 1.05, 1.2);
+  titleScene.add(silhouette);
+}
+
+function showComic(): void {
+  cleanupPlay();
+  screen = "comic";
+  document.body.classList.remove("playing");
+  canvas.style.visibility = "hidden";
+  comic = new ComicPlayer(ui, () => showStage());
+  comic.start();
+}
+
+function hudShell(kind: "stage" | "nightmare"): void {
+  const touch = input.isTouch;
+  ui.innerHTML = `
+    <div class="hud" dir="rtl">
+      <div class="hud-top">
+        <div class="objective" id="objective"></div>
+        <div class="vars-mini" id="vars-mini">${kind === "stage" ? varsLine() : "کابوس — بدون سلاح"}</div>
+      </div>
+      <div class="crosshair"></div>
+      <div class="alert-pill" id="alert">${kind === "stage" ? "گشت" : ""}</div>
+      <div class="prompt hidden" id="prompt"></div>
+      <div class="lock-hint" id="lock-hint">${touch ? "برای نگاه، سمت چپ صفحه را بکشید" : "برای نگاه، روی تصویر کلیک کنید — ESC توقف"}</div>
+      ${
+        kind === "stage"
+          ? `<div class="bars">
+              <div class="bar-label">جان</div>
+              <div class="bar hp"><span id="hp" style="width:100%"></span></div>
+              <div class="bar-label">آدرنالین / زمان آهسته</div>
+              <div class="bar"><span id="adr" style="width:100%"></span></div>
+            </div>`
+          : ""
+      }
+      <div class="dialogue hidden" id="dialogue"></div>
+      <div class="pause hidden" id="pause">
+        <h2>توقف</h2>
+        <p>بازی ایستاده است. برای ادامه، دکمه را بزنید یا دوباره ESC.</p>
+        <div class="row">
+          <button class="btn primary" id="resume">ادامه</button>
+          <button class="btn" id="to-title">بازگشت به عنوان</button>
+        </div>
+      </div>
+      <div class="death hidden" id="death">
+        <h2>کامران افتاد</h2>
+        <p>نگهبان‌ها طبقه را پس گرفتند. می‌توانید همین مرحله را دوباره شروع کنید.</p>
+        <button class="btn primary" id="retry">تلاش دوباره</button>
+      </div>
+      ${
+        touch
+          ? `<div class="touch">
+              <div class="look-zone"></div>
+              <div class="joy"><div class="joy-knob"></div></div>
+              <div class="thumb-btns">
+                ${kind === "stage" ? `<button id="btn-shoot">شلیک</button><button id="btn-bullet">زمان آهسته</button><button id="btn-cover">پناه</button>` : ""}
+                <button id="btn-use">تعامل</button>
+              </div>
+            </div>`
+          : `<div class="desktop-hint">WASD حرکت · ماوس نگاه · کلیک شلیک · Shift زمان آهسته · C پناه · E تعامل</div>`
+      }
+      <div class="grain"></div>
+      <div class="vignette" id="vig"></div>
+    </div>
+  `;
+  input.bindTouch(ui);
+  canvas.addEventListener("click", onCanvasClick);
+  ui.querySelector("#resume")?.addEventListener("click", () => setPaused(false));
+  ui.querySelector("#to-title")?.addEventListener("click", () => showTitle());
+  ui.querySelector("#retry")?.addEventListener("click", () => showStage());
+}
+
+function onCanvasClick(): void {
+  void ensureAudio();
+  if (!input.isTouch && (screen === "stage" || screen === "nightmare") && !pausedUi) input.requestLock();
+}
+
+function setPaused(v: boolean): void {
+  pausedUi = v;
+  stage?.setPaused(v);
+  nightmare?.setPaused(v);
+  ui.querySelector("#pause")?.classList.toggle("hidden", !v);
+  if (v) input.releaseLock();
+}
+
+function showStage(): void {
+  cleanupPlay();
+  screen = "stage";
+  document.body.classList.add("playing");
+  canvas.style.visibility = "visible";
+  audio.setMode("stage");
+  hudShell("stage");
+  stage = new StageGame(
+    {
+      objective: ui.querySelector("#objective")!,
+      prompt: ui.querySelector("#prompt")!,
+      alert: ui.querySelector("#alert")!,
+      hp: ui.querySelector("#hp")!,
+      adrenaline: ui.querySelector("#adr")!,
+      vars: ui.querySelector("#vars-mini")!,
+      dialogue: ui.querySelector("#dialogue")!,
+      lockHint: ui.querySelector("#lock-hint")!,
+    },
+    {
+      varsText: varsLine,
+      onDeath: () => {
+        input.releaseLock();
+        ui.querySelector("#death")?.classList.remove("hidden");
+      },
+      onNightmare: (choice: StageChoice) => {
+        vars = applyDelta(vars, STAGE_CHOICES[choice].delta);
+        showNightmare(choice);
+      },
+    },
+  );
+  stage.resize(window.innerWidth, window.innerHeight);
+}
+
+function showNightmare(fromChoice?: StageChoice): void {
+  cleanupPlay();
+  screen = "nightmare";
+  document.body.classList.add("playing");
+  canvas.style.visibility = "visible";
+  audio.setMode("nightmare");
+  audio.setBulletTime(false);
+  document.body.classList.remove("bullet-time");
+  hudShell("nightmare");
+  if (fromChoice) {
+    const d = ui.querySelector("#dialogue")!;
+    d.classList.remove("hidden");
+    d.innerHTML = `<h3>پس از انتخاب</h3><p>${STAGE_CHOICES[fromChoice].body}</p><button class="btn primary" id="enter-nm">ورود به کابوس</button>`;
+    d.querySelector("#enter-nm")?.addEventListener("click", () => d.classList.add("hidden"));
+  }
+  const nm = new NightmareGame(
+    {
+      objective: ui.querySelector("#objective")!,
+      prompt: ui.querySelector("#prompt")!,
+      dialogue: ui.querySelector("#dialogue")!,
+      lockHint: ui.querySelector("#lock-hint")!,
+    },
+    {
+      onComplete: (choice: LoyaltyChoice) => {
+        vars = applyDelta(vars, LOYALTY_CHOICES[choice].delta);
+        showSummary(choice);
+      },
+    },
+  );
+  nightmare = nm;
+  nightmare.resize(window.innerWidth, window.innerHeight);
+  if (fromChoice) nightmare.setPaused(true);
+  ui.querySelector("#enter-nm")?.addEventListener("click", () => nightmare?.setPaused(false));
+}
+
+function showSummary(choice: LoyaltyChoice): void {
+  cleanupPlay();
+  screen = "summary";
+  document.body.classList.remove("playing");
+  canvas.style.visibility = "hidden";
+  audio.setMode("title");
+  const cards = VAR_KEYS.map(
+    (k) => `<div class="var-card"><span>${VAR_LABELS[k]}</span><b>${vars[k]}</b></div>`,
+  ).join("");
+  ui.innerHTML = `
+    <section class="screen title-screen" dir="rtl">
+      <div class="summary">
+        <h2>پایان برش آزمایشی</h2>
+        <p>${LOYALTY_CHOICES[choice].body}</p>
+        <p>شش متغیر روایت پس از این انتخاب:</p>
+        <div class="var-grid">${cards}</div>
+        <p>فصل‌های کامل کانون پس از این نسخهٔ آزمایشی می‌آیند. این فقط یک کامیک، یک مرحله، و یک کابوس بود.</p>
+        <button class="btn primary" id="replay">تکرار تجربه</button>
+      </div>
+      <div class="grain"></div>
+      <div class="vignette"></div>
+    </section>
+  `;
+  ui.querySelector("#replay")?.addEventListener("click", () => {
+    vars = defaultVars();
+    showTitle();
+  });
+}
+
+function cleanupPlay(): void {
+  comic?.destroy();
+  comic = null;
+  stage?.dispose();
+  stage = null;
+  nightmare?.dispose();
+  nightmare = null;
+  titleScene = null;
+  titleCam = null;
+  pausedUi = false;
+  input.releaseLock();
+}
+
+function loop(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  if (input.pausePressed && (screen === "stage" || screen === "nightmare")) {
+    const currently = stage?.isPaused() || nightmare?.isPaused() || false;
+    setPaused(!currently);
+    input.pausePressed = false;
+  }
+
+  if (screen === "title" && titleScene && titleCam) {
+    titleCam.position.x = Math.sin(now * 0.0002) * 0.4;
+    titleCam.lookAt(0.2, 1.2, 1.2);
+    renderer.render(titleScene, titleCam);
+  } else if (screen === "stage" && stage) {
+    stage.update(dt, input);
+    renderer.render(stage.scene, stage.camera);
+    ui.querySelector("#vig")?.classList.toggle("bullet", document.body.classList.contains("bullet-time"));
+  } else if (screen === "nightmare" && nightmare) {
+    nightmare.update(dt, input);
+    renderer.render(nightmare.scene, nightmare.camera);
+  } else {
+    renderer.clear();
+  }
+  requestAnimationFrame(loop);
+}
+
+canvas.addEventListener("click", onCanvasClick);
+showTitle();
+requestAnimationFrame(loop);
+
+declare global {
+  interface Window {
+    __kamran?: {
+      screen: () => Screen;
+      vars: () => NarrativeVars;
+      jump: (s: Screen) => void;
+      stage: () => StageGame | null;
+      nightmare: () => NightmareGame | null;
+    };
+  }
+}
+
+window.__kamran = {
+  screen: () => screen,
+  vars: () => vars,
+  jump: (s) => {
+    if (s === "title") showTitle();
+    if (s === "comic") showComic();
+    if (s === "stage") showStage();
+    if (s === "nightmare") showNightmare();
+  },
+  stage: () => stage,
+  nightmare: () => nightmare,
+};
