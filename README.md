@@ -24,6 +24,8 @@ npm run build
 - [سند مادر تولید، داستان و هنر](./docs/MASTER_DOCUMENTATION.md)
 - [کتاب داستان و جهان روایی](./docs/STORY_BIBLE.md)
 - [کتاب هنر، دقت تاریخی و پایپ‌لاین گرافیک](./docs/ART_AND_GRAPHICS_BIBLE.md)
+- [فیلمنامه و دیالوگ‌نویسی کامل](./docs/DIALOGUE_SCRIPT.md)
+- [استوری‌بورد و اسکریپت کمیک‌ها](./docs/STORYBOARD_AND_COMICS.md)
 - [صفحهٔ بصری اصلی / گالری هنر](https://cursor.com/canvas/store-708aaea6-7fda-4770-9d1e-5256d86eb62c/b4fc6bc2-c755-454f-9bf0-d6c5cf699845)
 
 </div>
