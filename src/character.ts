@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { applyShadow, noirMaterials } from "./graphics/materials";
 
 export interface ActorRig {
   root: THREE.Group;
@@ -14,14 +15,23 @@ export interface ActorRig {
   blob: THREE.Mesh;
 }
 
-function limb(color: number, w: number, h: number, d: number): THREE.Group {
+function fabric(color: number): THREE.MeshStandardMaterial {
+  const maps = noirMaterials().fabric;
+  return new THREE.MeshStandardMaterial({
+    map: maps.map,
+    normalMap: maps.normalMap,
+    roughnessMap: maps.roughnessMap,
+    color,
+    roughness: 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.35,
+  });
+}
+
+function limb(mat: THREE.Material, radius: number, length: number): THREE.Group {
   const g = new THREE.Group();
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.05 }),
-  );
-  mesh.position.y = -h / 2;
-  mesh.castShadow = false;
+  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 8), mat);
+  mesh.position.y = -length / 2 - radius;
   g.add(mesh);
   return g;
 }
@@ -31,56 +41,69 @@ export function createActor(kind: "kamran" | "guard" | "student"): ActorRig {
   const body = new THREE.Group();
   root.add(body);
 
-  const coatColor = kind === "kamran" ? 0x4a3c30 : kind === "guard" ? 0x5a6648 : 0x6a7a88;
-  const skin = kind === "student" ? 0xd2b08a : 0xc4a07a;
-  const pants = kind === "guard" ? 0x3a4234 : 0x2a2622;
+  const coatColor = kind === "kamran" ? 0x161412 : kind === "guard" ? 0x3e4636 : 0x3a4034;
+  const skin = kind === "student" ? 0xc9a27e : 0xb89270;
+  const pants = kind === "guard" ? 0x2c3228 : 0x1c1a18;
+  const cloth = fabric(coatColor);
+  const pantMat = fabric(pants);
 
-  const torso = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.62, 0.28),
-    new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.78 }),
-  );
-  torso.position.y = 1.12;
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.42, 4, 10), cloth);
+  torso.position.y = 1.16;
 
   const coat = new THREE.Mesh(
-    new THREE.BoxGeometry(0.52, 0.78, 0.32),
-    new THREE.MeshStandardMaterial({ color: kind === "kamran" ? 0x3a2e26 : coatColor, roughness: 0.86 }),
+    new THREE.CylinderGeometry(0.26, 0.3, kind === "student" ? 0.95 : 0.82, 12, 1, true),
+    cloth,
   );
-  coat.position.y = 0.98;
+  coat.position.y = kind === "student" ? 0.92 : 1.0;
+
+  const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.04), cloth);
+  lapelL.position.set(-0.1, 1.32, 0.18);
+  lapelL.rotation.z = 0.25;
+  const lapelR = lapelL.clone();
+  lapelR.position.x = 0.1;
+  lapelR.rotation.z = -0.25;
 
   const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 12, 10),
-    new THREE.MeshStandardMaterial({ color: skin, roughness: 0.7 }),
+    new THREE.SphereGeometry(0.145, 14, 12),
+    new THREE.MeshStandardMaterial({ color: skin, roughness: 0.62 }),
   );
-  head.position.y = 1.56;
+  head.position.y = 1.58;
+  head.scale.set(0.92, 1.08, 0.95);
+
+  const jaw = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 10, 8),
+    new THREE.MeshStandardMaterial({ color: skin, roughness: 0.64 }),
+  );
+  jaw.position.set(0, 1.48, 0.05);
+  jaw.scale.set(1.1, 0.7, 0.9);
 
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.165, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.9 }),
+    new THREE.SphereGeometry(0.155, 12, 10, 0, Math.PI * 2, 0, Math.PI / 1.7),
+    new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.78 }),
   );
-  hair.position.y = 1.6;
+  hair.position.set(0, 1.64, -0.01);
+  hair.scale.set(1.05, 0.85, 1.15);
 
-  const leftArm = limb(coatColor, 0.12, 0.52, 0.12);
-  leftArm.position.set(-0.32, 1.38, 0);
-  const rightArm = limb(coatColor, 0.12, 0.52, 0.12);
-  rightArm.position.set(0.32, 1.38, 0);
-  const leftLeg = limb(pants, 0.14, 0.7, 0.16);
-  leftLeg.position.set(-0.12, 0.72, 0);
-  const rightLeg = limb(pants, 0.14, 0.7, 0.16);
-  rightLeg.position.set(0.12, 0.72, 0);
+  const leftArm = limb(cloth, 0.055, 0.42);
+  leftArm.position.set(-0.3, 1.4, 0);
+  const rightArm = limb(cloth, 0.055, 0.42);
+  rightArm.position.set(0.3, 1.4, 0);
+  const leftLeg = limb(pantMat, 0.065, 0.52);
+  leftLeg.position.set(-0.11, 0.78, 0);
+  const rightLeg = limb(pantMat, 0.065, 0.52);
+  rightLeg.position.set(0.11, 0.78, 0);
 
   const gun = new THREE.Group();
   if (kind !== "student") {
-    const slide = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.08, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x2b2f33, metalness: 0.6, roughness: 0.35 }),
-    );
+    const metal = noirMaterials().metal;
+    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.2), metal);
     const grip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.045, 0.12, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.7 }),
+      new THREE.BoxGeometry(0.04, 0.11, 0.055),
+      noirMaterials().wood,
     );
-    grip.position.set(0, -0.08, 0.04);
+    grip.position.set(0, -0.08, 0.03);
     gun.add(slide, grip);
-    gun.position.set(0, -0.46, 0.08);
+    gun.position.set(0, -0.5, 0.06);
     rightArm.add(gun);
   }
 
@@ -91,31 +114,57 @@ export function createActor(kind: "kamran" | "guard" | "student"): ActorRig {
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.02;
 
-  body.add(torso, coat, head, hair, leftArm, rightArm, leftLeg, rightLeg);
+  body.add(torso, coat, lapelL, lapelR, head, jaw, hair, leftArm, rightArm, leftLeg, rightLeg);
   root.add(blob);
+
+  if (kind === "kamran") {
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xdde6ea,
+      metalness: 0.2,
+      roughness: 0.15,
+      transparent: true,
+      opacity: 0.45,
+    });
+    const lensL = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 12), glassMat);
+    const lensR = lensL.clone();
+    lensL.position.set(-0.05, 1.58, 0.13);
+    lensR.position.set(0.05, 1.58, 0.13);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.008), glassMat);
+    bridge.position.set(0, 1.58, 0.14);
+    const tie = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.28, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x6a2430, roughness: 0.55 }),
+    );
+    tie.position.set(0, 1.22, 0.2);
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.14, 0.08, 10),
+      new THREE.MeshStandardMaterial({ color: 0xe8e0d4, roughness: 0.7 }),
+    );
+    collar.position.y = 1.42;
+    body.add(lensL, lensR, bridge, tie, collar);
+  }
 
   if (kind === "guard") {
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17, 0.18, 0.08, 10),
-      new THREE.MeshStandardMaterial({ color: 0x3a4430 }),
+      new THREE.CylinderGeometry(0.16, 0.17, 0.07, 12),
+      fabric(0x2f382c),
     );
-    cap.position.y = 1.7;
-    body.add(cap);
-  }
-  if (kind === "kamran") {
-    const brim = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 0.03, 12),
-      new THREE.MeshStandardMaterial({ color: 0x2a221c }),
-    );
-    brim.position.y = 1.7;
-    const crown = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.15, 0.12, 12),
-      new THREE.MeshStandardMaterial({ color: 0x2a221c }),
-    );
-    crown.position.y = 1.77;
-    body.add(brim, crown);
+    cap.position.y = 1.72;
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.015, 12), fabric(0x2a3228));
+    brim.position.y = 1.68;
+    body.add(cap, brim);
   }
 
+  if (kind === "student") {
+    const hood = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      fabric(0x34382c),
+    );
+    hood.position.y = 1.62;
+    body.add(hood);
+  }
+
+  applyShadow(root, true, false);
   return { root, body, head, torso, coat, leftArm, rightArm, leftLeg, rightLeg, gun, blob };
 }
 
@@ -134,7 +183,8 @@ export function animateActor(
   rig.leftArm.rotation.x = aiming ? -1.15 : -swing * 0.7;
   rig.rightArm.rotation.x = aiming ? -1.25 : swing * 0.7;
   rig.rightArm.rotation.z = aiming ? -0.15 : 0;
-  rig.body.position.y = crouch ? -0.28 : 0;
+  rig.body.position.y = (crouch ? -0.28 : 0) + Math.sin(t * 1.6) * 0.012;
   rig.body.scale.y = crouch ? 0.82 : 1;
+  rig.coat.rotation.x = moving ? Math.sin(t * 9) * 0.04 : 0;
   rig.head.rotation.x = aiming ? -0.08 : Math.sin(t * 1.4) * 0.03;
 }

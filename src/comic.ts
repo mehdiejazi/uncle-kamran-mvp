@@ -13,10 +13,23 @@ const paper = "#efe4cf";
 
 function rainLines(): string {
   let s = "";
-  for (let i = 0; i < 28; i++) {
-    const x = 20 + ((i * 37) % 760);
-    const y = 10 + ((i * 53) % 180);
-    s += `<line x1="${x}" y1="${y}" x2="${x - 8}" y2="${y + 28}" stroke="#9bb0c4" stroke-opacity="0.35" stroke-width="1"/>`;
+  for (let i = 0; i < 46; i++) {
+    const x = 16 + ((i * 37) % 770);
+    const y = 8 + ((i * 53) % 500);
+    s += `<line x1="${x}" y1="${y}" x2="${x - 10}" y2="${y + 34}" stroke="#9bb0c4" stroke-opacity="0.38" stroke-width="1.2"/>`;
+  }
+  return s;
+}
+
+function noirFrame(): string {
+  return `<rect x="10" y="10" width="780" height="500" fill="none" stroke="#0a0908" stroke-width="16"/>
+    <rect x="22" y="22" width="756" height="476" fill="none" stroke="#c9a15a" stroke-width="2"/>`;
+}
+
+function blindShadows(): string {
+  let s = "";
+  for (let y = 40; y < 500; y += 18) {
+    s += `<rect x="24" y="${y}" width="752" height="7" fill="#000" opacity="0.16"/>`;
   }
   return s;
 }
@@ -59,6 +72,10 @@ function panelArt(kind: number): string {
       <rect x="188" y="332" width="86" height="110" fill="#3a2e26"/>
       <rect x="176" y="338" width="22" height="78" fill="#2f261f"/>
       <rect x="264" y="338" width="22" height="78" fill="#2f261f"/>
+      <circle cx="220" cy="292" r="8" fill="none" stroke="#d8e2e8" stroke-width="2"/>
+      <circle cx="242" cy="292" r="8" fill="none" stroke="#d8e2e8" stroke-width="2"/>
+      ${blindShadows()}
+      ${noirFrame()}
     </svg>`;
   }
   if (kind === 1) {
@@ -83,6 +100,8 @@ function panelArt(kind: number): string {
       <path d="M550 168c30-40-10-70-40-40" fill="none" stroke="${amber}" stroke-width="3" opacity="0.7"/>
       <text x="400" y="140" text-anchor="middle" fill="${amber}" font-size="28" font-family="Vazirmatn">خط داخلی</text>
       ${rainLines()}
+      ${blindShadows()}
+      ${noirFrame()}
     </svg>`;
   }
   if (kind === 2) {
@@ -104,6 +123,8 @@ function panelArt(kind: number): string {
       <text x="430" y="306" text-anchor="middle" fill="#8d2b24" font-size="14" font-family="Vazirmatn">محرمانه</text>
       <rect x="0" y="430" width="800" height="90" fill="#0c0a09"/>
       <ellipse cx="400" cy="455" rx="90" ry="14" fill="#000" opacity="0.4"/>
+      ${blindShadows()}
+      ${noirFrame()}
     </svg>`;
   }
   if (kind === 3) {
@@ -130,6 +151,8 @@ function panelArt(kind: number): string {
       <ellipse cx="720" cy="70" rx="70" ry="40" fill="${amber}" opacity="0.12"/>
       <rect x="0" y="430" width="800" height="90" fill="#0a0c0e"/>
       ${rainLines()}
+      ${blindShadows()}
+      ${noirFrame()}
     </svg>`;
   }
   return `<svg ${common}>
@@ -148,6 +171,10 @@ function panelArt(kind: number): string {
     <text x="400" y="90" text-anchor="middle" fill="${amber}" font-size="26" font-family="Vazirmatn">پرونده</text>
     <rect x="70" y="300" width="150" height="90" fill="#efe4cf" opacity="0.9"/>
     <text x="145" y="350" text-anchor="middle" fill="#1a120c" font-size="16" font-family="Vazirmatn">امضا</text>
+    <circle cx="382" cy="210" r="11" fill="none" stroke="#d8e2e8" stroke-width="2"/>
+    <circle cx="418" cy="210" r="11" fill="none" stroke="#d8e2e8" stroke-width="2"/>
+    ${blindShadows()}
+    ${noirFrame()}
   </svg>`;
 }
 

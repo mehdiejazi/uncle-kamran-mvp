@@ -2,14 +2,17 @@ import * as THREE from "three";
 import { audio } from "./audio";
 import { animateActor, createActor, type ActorRig } from "./character";
 import type { Input } from "./input";
+import { labelTexture } from "./textures";
+import { noirMaterials } from "./graphics/materials";
 import {
-  brickTexture,
-  floorTexture,
-  labelTexture,
-  metalTexture,
-  plasterTexture,
-  woodTexture,
-} from "./textures";
+  addCellCot,
+  addCeilingLamp,
+  addCorridorDressing,
+  addOfficeSet,
+  addRoomTrim,
+  addWindowDressing,
+  makeCellDoor,
+} from "./graphics/props";
 import type { StageChoice } from "./narrative";
 
 export interface AABB {
@@ -159,7 +162,7 @@ export class StageGame {
   private flash = 0;
   private hud: StageHud;
   private cb: StageCallbacks;
-  private doorMesh: THREE.Mesh;
+  private doorMesh: THREE.Object3D;
   private keyMesh: THREE.Mesh;
   private radioMesh: THREE.Mesh;
   private time = 0;
@@ -168,29 +171,22 @@ export class StageGame {
   constructor(hud: StageHud, cb: StageCallbacks) {
     this.hud = hud;
     this.cb = cb;
-    this.scene.background = new THREE.Color(0x1a1612);
-    this.scene.fog = new THREE.FogExp2(0x1c1814, 0.028);
+    this.scene.background = new THREE.Color(0x0c1016);
+    this.scene.fog = new THREE.FogExp2(0x121820, 0.032);
 
-    const plaster = plasterTexture();
-    const brick = brickTexture();
-    const wood = woodTexture();
-    const metal = metalTexture();
-    const floor = floorTexture();
-
-    const floorMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(22, 52),
-      new THREE.MeshStandardMaterial({ map: floor, roughness: 0.92, color: 0x8a8074 }),
-    );
+    const mats = noirMaterials();
+    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(22, 52), mats.floor);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.set(0, 0, 20);
+    floorMesh.receiveShadow = true;
     this.scene.add(floorMesh);
 
-    const ceil = new THREE.Mesh(
-      new THREE.PlaneGeometry(22, 52),
-      new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 1 }),
-    );
+    const ceilMat = mats.plaster.clone();
+    ceilMat.side = THREE.DoubleSide;
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(22, 52), ceilMat);
     ceil.rotation.x = Math.PI / 2;
     ceil.position.set(0, 3.4, 20);
+    ceil.receiveShadow = true;
     this.scene.add(ceil);
 
     const addBox = (
@@ -206,6 +202,8 @@ export class StageGame {
     ) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       mesh.position.set(x, y + h / 2, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       this.scene.add(mesh);
       if (solid) {
         const box = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 };
@@ -215,10 +213,10 @@ export class StageGame {
       return mesh;
     };
 
-    const wallMat = new THREE.MeshStandardMaterial({ map: plaster, roughness: 0.9, color: 0xb7aa98 });
-    const brickMat = new THREE.MeshStandardMaterial({ map: brick, roughness: 0.88 });
-    const woodMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.8 });
-    const metalMat = new THREE.MeshStandardMaterial({ map: metal, metalness: 0.45, roughness: 0.5 });
+    const wallMat = mats.plaster;
+    const brickMat = mats.brick;
+    const woodMat = mats.wood;
+    const metalMat = mats.metal;
 
     // Outer shell with window gaps so rain stays outside and is only seen through glass.
     this.addExteriorWallX(0, -2.4, 18, brickMat, [-4.2, 4.2]);
@@ -226,12 +224,16 @@ export class StageGame {
     this.addExteriorWallZ(-8.6, 20, 46, brickMat, [2, 10, 18, 26, 34, 40]);
     this.addExteriorWallZ(8.6, 20, 46, brickMat, [2, 10, 18, 26, 34, 40]);
 
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(18.4, 0.28, 46.4),
-      new THREE.MeshStandardMaterial({ color: 0x14110e, roughness: 1 }),
-    );
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(18.4, 0.28, 46.4), mats.brick);
     roof.position.set(0, 3.54, 20.4);
+    roof.castShadow = true;
+    roof.receiveShadow = true;
     this.scene.add(roof);
+    addRoomTrim(this.scene, 0, 4, 8.2, 11.6);
+    addRoomTrim(this.scene, 0, 22, 4.6, 27.4);
+    addOfficeSet(this.scene);
+    addCorridorDressing(this.scene);
+    addCellCot(this.scene);
 
     // Start office
     addBox(-4.2, 4, 0.4, 12, 3.4, wallMat);
@@ -293,11 +295,7 @@ export class StageGame {
     this.radioMesh.position.set(-3.2, 1.85, 2.2);
     this.scene.add(this.radioMesh);
 
-    this.doorMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.35, 2.35, 0.12),
-      new THREE.MeshStandardMaterial({ map: metal, color: 0x6a7076, metalness: 0.5, roughness: 0.45 }),
-    );
-    this.doorMesh.position.set(0, 1.18, 36.15);
+    this.doorMesh = makeCellDoor();
     this.scene.add(this.doorMesh);
 
     const label = new THREE.Mesh(
@@ -316,22 +314,26 @@ export class StageGame {
       [0, 33],
       [0, 39],
     ];
-    for (const [x, z] of lampPositions) {
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.08, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0xffc078 }),
-      );
-      bulb.position.set(x, 3.15, z);
-      const light = new THREE.PointLight(0xffb15a, 14, 14, 1.4);
-      light.position.set(x, 3.05, z);
-      this.scene.add(bulb, light);
-    }
+    for (const [x, z] of lampPositions) addCeilingLamp(this.scene, x, z);
 
-    this.scene.add(new THREE.AmbientLight(0x8a7560, 0.48));
-    this.scene.add(new THREE.HemisphereLight(0xa8b8c8, 0x3a2c20, 0.38));
-    const fill = new THREE.DirectionalLight(0xffe0b8, 0.55);
+    this.scene.add(new THREE.AmbientLight(0x6a5848, 0.22));
+    this.scene.add(new THREE.HemisphereLight(0x4f78a8, 0x3a2c20, 0.42));
+    const fill = new THREE.DirectionalLight(0xffe0b8, 0.35);
     fill.position.set(2, 6, -2);
     this.scene.add(fill);
+    const moon = new THREE.DirectionalLight(0x4f78a8, 0.85);
+    moon.position.set(-8, 10, 6);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(1024, 1024);
+    moon.shadow.bias = -0.0003;
+    moon.shadow.normalBias = 0.04;
+    moon.shadow.camera.near = 1;
+    moon.shadow.camera.far = 40;
+    moon.shadow.camera.left = -14;
+    moon.shadow.camera.right = 14;
+    moon.shadow.camera.top = 14;
+    moon.shadow.camera.bottom = -14;
+    this.scene.add(moon);
 
     this.rig = createActor("kamran");
     this.scene.add(this.rig.root);
@@ -964,6 +966,8 @@ export class StageGame {
   ): void {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y + h / 2, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     this.scene.add(mesh);
     this.walls.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
     this.losWalls.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
@@ -979,14 +983,7 @@ export class StageGame {
   ): void {
     const glass = new THREE.Mesh(
       new THREE.PlaneGeometry(width - 0.08, height - 0.08),
-      new THREE.MeshStandardMaterial({
-        color: 0x8aa0b0,
-        transparent: true,
-        opacity: 0.22,
-        roughness: 0.12,
-        metalness: 0.15,
-        side: THREE.DoubleSide,
-      }),
+      noirMaterials().glass,
     );
     const outward = axis === "x" ? Math.sign(wall === 0 ? -1 : wall) || -1 : Math.sign(wall) || 1;
     if (axis === "x") {
@@ -996,6 +993,7 @@ export class StageGame {
       glass.position.set(wall + outward * 0.02, sill + height / 2, along);
     }
     this.scene.add(glass);
+    addWindowDressing(this.scene, axis, wall, along, outward);
 
     glass.position.add(
       axis === "x" ? new THREE.Vector3(0, 0, outward * 0.03) : new THREE.Vector3(outward * 0.03, 0, 0),

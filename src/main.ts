@@ -20,6 +20,7 @@ import {
   syncFullscreenButton,
   toggleFullscreen,
 } from "./fullscreen";
+import { GraphicsPipeline } from "./graphics/pipeline";
 import { NightmareGame } from "./nightmare";
 import { StageGame } from "./stage";
 
@@ -35,16 +36,17 @@ app.innerHTML = `
     <span class="fs-icon" aria-hidden="true">⛶</span>
     <span class="fs-label">تمام‌صفحه</span>
   </button>
+  <button class="btn quality-btn" id="quality" type="button">کیفیت: خودکار</button>
 `;
 
 const canvas = document.querySelector<HTMLCanvasElement>("#gl")!;
 const ui = document.querySelector<HTMLDivElement>("#ui")!;
 const muteBtn = document.querySelector<HTMLButtonElement>("#mute")!;
 const fullscreenBtn = document.querySelector<HTMLButtonElement>("#fullscreen")!;
+const qualityBtn = document.querySelector<HTMLButtonElement>("#quality")!;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
+const gfx = new GraphicsPipeline(canvas);
+const renderer = gfx.renderer;
 
 function viewportSize(): { w: number; h: number } {
   const vv = window.visualViewport;
@@ -70,8 +72,7 @@ function varsLine(): string {
 
 function resize(): void {
   const { w, h } = viewportSize();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-  renderer.setSize(w, h, false);
+  gfx.setSize(w, h);
   stage?.resize(w, h);
   nightmare?.resize(w, h);
   titleCam && ((titleCam.aspect = w / h), titleCam.updateProjectionMatrix());
@@ -111,6 +112,12 @@ fullscreenBtn.addEventListener("click", () => {
     syncFullscreenButton(fullscreenBtn);
     scheduleResize();
   });
+});
+
+qualityBtn.addEventListener("click", () => {
+  gfx.cycleQuality();
+  qualityBtn.textContent = gfx.qualityLabel();
+  scheduleResize();
 });
 
 function showTitle(): void {
@@ -390,14 +397,14 @@ function loop(now: number): void {
   if (screen === "title" && titleScene && titleCam) {
     titleCam.position.x = Math.sin(now * 0.0002) * 0.4;
     titleCam.lookAt(0.2, 1.2, 1.2);
-    renderer.render(titleScene, titleCam);
+    gfx.render(titleScene, titleCam, now);
   } else if (screen === "stage" && stage) {
     stage.update(dt, input);
-    renderer.render(stage.scene, stage.camera);
+    gfx.render(stage.scene, stage.camera, now);
     ui.querySelector("#vig")?.classList.toggle("bullet", document.body.classList.contains("bullet-time"));
   } else if (screen === "nightmare" && nightmare) {
     nightmare.update(dt, input);
-    renderer.render(nightmare.scene, nightmare.camera);
+    gfx.render(nightmare.scene, nightmare.camera, now);
   } else {
     renderer.clear();
   }

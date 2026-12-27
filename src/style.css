@@ -208,6 +208,19 @@ input {
   gap: 6px;
 }
 
+.quality-btn {
+  position: absolute;
+  top: calc(58px + var(--safe-t));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 20;
+  font-size: 12px;
+  padding: 8px 10px;
+}
+
+body.playing .quality-btn {
+  top: calc(56px + var(--safe-t));
+}
+
 .fs-btn .fs-icon {
   font-size: 14px;
   line-height: 1;
@@ -237,8 +250,9 @@ body.playing .fs-btn {
 .comic-panel {
   width: min(920px, 100%);
   height: min(72vh, 72dvh, 620px);
-  border: 3px solid #1c1612;
-  box-shadow: 0 0 0 1px #3a2c20, 0 20px 60px rgba(0, 0, 0, 0.55);
+  border: 8px solid #090807;
+  outline: 2px solid #c9a15a;
+  box-shadow: 0 0 0 1px #3a2c20, 0 24px 70px rgba(0, 0, 0, 0.7), inset 0 0 80px rgba(0, 0, 0, 0.35);
   background: #100d0b;
   position: relative;
   overflow: hidden;

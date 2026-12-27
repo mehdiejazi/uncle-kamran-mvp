@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { audio } from "./audio";
 import { animateActor, createActor, type ActorRig } from "./character";
 import type { Input } from "./input";
-import { labelTexture, marbleTexture } from "./textures";
+import { labelTexture } from "./textures";
+import { noirMaterials } from "./graphics/materials";
+import { dressNightmare } from "./graphics/props";
 import type { LoyaltyChoice } from "./narrative";
 
 export interface NightmareHud {
@@ -79,21 +81,14 @@ export class NightmareGame {
   constructor(hud: NightmareHud, cb: NightmareCallbacks) {
     this.hud = hud;
     this.cb = cb;
-    this.scene.background = new THREE.Color(0x0a0c12);
-    this.scene.fog = new THREE.FogExp2(0x0c1018, 0.018);
+    this.scene.background = new THREE.Color(0x120814);
+    this.scene.fog = new THREE.FogExp2(0x1a1020, 0.028);
 
-    const marble = marbleTexture();
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(16, 48),
-      new THREE.MeshStandardMaterial({
-        map: marble,
-        color: 0x9aa3ad,
-        metalness: 0.72,
-        roughness: 0.22,
-      }),
-    );
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 48), noirMaterials().marble);
     floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
     this.scene.add(floor);
+    dressNightmare(this.scene);
 
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(16.1, 0.08, 8, 48),
@@ -103,19 +98,24 @@ export class NightmareGame {
     ring.position.y = 0.04;
     this.scene.add(ring);
 
-    this.scene.add(new THREE.AmbientLight(0x8a93a0, 0.42));
-    this.scene.add(new THREE.HemisphereLight(0xa8b8cc, 0x2a2018, 0.35));
-    const moon = new THREE.DirectionalLight(0xd0d8e4, 0.85);
+    this.scene.add(new THREE.AmbientLight(0x4a3048, 0.2));
+    this.scene.add(new THREE.HemisphereLight(0x6a78b0, 0x3a1820, 0.4));
+    const moon = new THREE.DirectionalLight(0xd0d8e4, 0.7);
     moon.position.set(6, 14, 4);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(1024, 1024);
+    moon.shadow.bias = -0.0003;
     this.scene.add(moon);
+    const rim = new THREE.DirectionalLight(0xc45a6a, 0.45);
+    rim.position.set(-6, 5, -4);
+    this.scene.add(rim);
 
     // benches
     for (let row = 0; row < 3; row++) {
       for (const side of [-1, 1]) {
-        const bench = new THREE.Mesh(
-          new THREE.BoxGeometry(4.2, 0.38, 0.55),
-          new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.85 }),
-        );
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.38, 0.55), noirMaterials().wood);
+        bench.castShadow = true;
+        bench.receiveShadow = true;
         bench.position.set(side * 6.2, 0.28, 2.4 + row * 1.5);
         this.scene.add(bench);
       }
@@ -161,14 +161,15 @@ export class NightmareGame {
       const [x, z] = positions[i]!;
       const mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(1.5, 2.4),
-        new THREE.MeshStandardMaterial({
-          color: 0xa8b6c4,
-          metalness: 0.95,
-          roughness: 0.08,
-          emissive: 0x223344,
-          emissiveIntensity: 0.35,
-          map: labelTexture(data.current, "#e8eef4", "#1b2430"),
-        }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xa8b6c4,
+        metalness: 0.95,
+        roughness: 0.06,
+        clearcoat: 0.7,
+        emissive: 0x334466,
+        emissiveIntensity: 0.45,
+        map: labelTexture(data.current, "#e8eef4", "#1b2430"),
+      }),
       );
       mesh.position.set(x, 1.5, z);
       mesh.lookAt(0, 1.5, 1.6);
@@ -186,7 +187,7 @@ export class NightmareGame {
       mesh.add(crack);
       const frame = new THREE.Mesh(
         new THREE.BoxGeometry(1.7, 2.6, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x8a7048, metalness: 0.45, roughness: 0.4 }),
+        noirMaterials().brass,
       );
       frame.position.copy(mesh.position);
       frame.quaternion.copy(mesh.quaternion);
