@@ -60,7 +60,7 @@ export class GraphicsPipeline {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileLike(), alpha: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 0.88;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -82,8 +82,8 @@ export class GraphicsPipeline {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.pixelCap()));
     this.renderer.shadowMap.enabled = true;
     if (this.bloom) {
-      this.bloom.strength = mobile ? 0.32 : 0.44;
-      this.bloom.threshold = mobile ? 0.84 : 0.8;
+      this.bloom.strength = mobile ? 0.22 : 0.26;
+      this.bloom.threshold = 0.9;
       this.bloom.radius = 0.4;
     }
   }
@@ -149,7 +149,7 @@ export class GraphicsPipeline {
     const size = this.renderer.getSize(new THREE.Vector2());
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.bloom = new UnrealBloomPass(size, this.effectiveMobile() ? 0.32 : 0.44, 0.4, this.effectiveMobile() ? 0.84 : 0.8);
+    this.bloom = new UnrealBloomPass(size, this.effectiveMobile() ? 0.22 : 0.26, 0.4, 0.92);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);

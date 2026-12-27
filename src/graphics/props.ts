@@ -38,16 +38,19 @@ export function addCeilingLamp(scene: THREE.Scene, x: number, z: number): THREE.
     new THREE.MeshStandardMaterial({
       color: 0xffd2a0,
       emissive: 0xffb35c,
-      emissiveIntensity: 2.4,
+      emissiveIntensity: 1.15,
       roughness: 0.3,
     }),
     x,
     3.08,
     z,
   );
-  const shaft = makeLightShaft(0xffb35c, 1.6, 0.55);
+  const shaft = makeLightShaft(0xffb35c, 1.8, 0.72);
+  const shaftMat = shaft.material as THREE.MeshBasicMaterial;
+  shaftMat.opacity = 0.02;
+  shaft.visible = false;
   shaft.position.set(x, 3.05, z);
-  const light = new THREE.PointLight(0xffb35c, 7, 11, 1.6);
+  const light = new THREE.PointLight(0xffb35c, 3.1, 8.5, 2);
   light.position.set(x, 3.02, z);
   scene.add(shade, bulb, shaft, light);
   return light;
@@ -178,13 +181,12 @@ export function addCorridorDressing(scene: THREE.Scene): void {
   for (const z of [14, 22, 30]) {
     const puddle = new THREE.Mesh(
       new THREE.CircleGeometry(0.55, 16),
-      new THREE.MeshPhysicalMaterial({
-        color: 0x1a242c,
-        roughness: 0.06,
-        metalness: 0.2,
-        clearcoat: 0.8,
+      new THREE.MeshStandardMaterial({
+        color: 0x2a3034,
+        roughness: 0.28,
+        metalness: 0.08,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.35,
       }),
     );
     puddle.rotation.x = -Math.PI / 2;
@@ -213,6 +215,46 @@ export function addCellCot(scene: THREE.Scene): void {
   cot.add(mesh(new THREE.BoxGeometry(1.5, 0.08, 0.62), mats.fabric, 0, 0.4, 0));
   cot.position.set(1.3, 0, 40.4);
   scene.add(cot);
+}
+
+export function makeCoverFurniture(kind: "cabinet" | "desk" | "crate"): THREE.Group {
+  const mats = noirMaterials();
+  const g = new THREE.Group();
+  if (kind === "cabinet") {
+    const enamel = new THREE.MeshStandardMaterial({
+      color: 0x3a433c,
+      map: mats.metal.map,
+      normalMap: mats.metal.normalMap,
+      roughnessMap: mats.metal.roughnessMap,
+      metalness: 0.45,
+      roughness: 0.55,
+    });
+    g.add(mesh(new THREE.BoxGeometry(1.05, 1.02, 0.72), enamel, 0, 0.51, 0));
+    for (let i = 0; i < 3; i++) {
+      for (const side of [-1, 1]) {
+        g.add(mesh(new THREE.BoxGeometry(0.92, 0.26, 0.04), enamel, 0, 0.22 + i * 0.3, side * 0.36));
+        g.add(mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), mats.brass, 0, 0.22 + i * 0.3, side * 0.39));
+        g.add(mesh(new THREE.BoxGeometry(0.22, 0.06, 0.01), mats.brass, 0.28, 0.3 + i * 0.3, side * 0.385));
+      }
+    }
+  } else if (kind === "desk") {
+    g.add(mesh(new THREE.BoxGeometry(1.12, 0.06, 0.78), mats.wood, 0, 0.78, 0));
+    g.add(mesh(new THREE.BoxGeometry(0.08, 0.74, 0.08), mats.wood, -0.48, 0.37, -0.3));
+    g.add(mesh(new THREE.BoxGeometry(0.08, 0.74, 0.08), mats.wood, 0.48, 0.37, -0.3));
+    g.add(mesh(new THREE.BoxGeometry(0.08, 0.74, 0.08), mats.wood, -0.48, 0.37, 0.3));
+    g.add(mesh(new THREE.BoxGeometry(0.08, 0.74, 0.08), mats.wood, 0.48, 0.37, 0.3));
+    g.add(mesh(new THREE.BoxGeometry(0.46, 0.32, 0.7), mats.wood, 0.28, 0.42, 0));
+    g.add(mesh(new THREE.BoxGeometry(0.26, 0.05, 0.32), new THREE.MeshStandardMaterial({ color: 0xc2a36a, roughness: 0.86 }), -0.22, 0.84, 0.05));
+    g.add(mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.03, 10), mats.brass, 0.28, 0.83, -0.12));
+  } else {
+    g.add(mesh(new THREE.BoxGeometry(1.08, 0.92, 0.78), mats.wood, 0, 0.46, 0));
+    g.add(mesh(new THREE.BoxGeometry(1.12, 0.05, 0.08), mats.wood, 0, 0.9, 0.36));
+    g.add(mesh(new THREE.BoxGeometry(1.12, 0.05, 0.08), mats.wood, 0, 0.9, -0.36));
+    g.add(mesh(new THREE.BoxGeometry(0.08, 0.92, 0.82), mats.metal, -0.52, 0.46, 0));
+    g.add(mesh(new THREE.BoxGeometry(0.08, 0.92, 0.82), mats.metal, 0.52, 0.46, 0));
+  }
+  applyShadow(g);
+  return g;
 }
 
 export function dressNightmare(scene: THREE.Scene): void {

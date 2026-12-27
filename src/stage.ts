@@ -12,6 +12,7 @@ import {
   addRoomTrim,
   addWindowDressing,
   makeCellDoor,
+  makeCoverFurniture,
 } from "./graphics/props";
 import type { StageChoice } from "./narrative";
 
@@ -256,7 +257,13 @@ export class StageGame {
     for (const z of [13, 19, 25, 31]) {
       addBox(-5.4, z, 5.2, 0.28, 3.2, wallMat);
       addBox(5.4, z, 5.2, 0.28, 3.2, wallMat);
-      const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 1.1), metalMat);
+      const doorL = new THREE.Group();
+      doorL.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 1.1), metalMat));
+      for (let i = -2; i <= 2; i++) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.0, 6), metalMat);
+        bar.position.set(0.05, 0, i * 0.18);
+        doorL.add(bar);
+      }
       doorL.position.set(-2.72, 1.1, z + 1.6);
       const doorR = doorL.clone();
       doorR.position.x = 2.72;
@@ -264,22 +271,26 @@ export class StageGame {
     }
 
     // Cover crates / cabinets
-    const crate = (x: number, z: number) => {
-      addBox(x, z, 1.15, 0.85, 1.05, woodMat, 0, true, true);
+    const crate = (x: number, z: number, kind: "cabinet" | "desk" | "crate") => {
+      const block = addBox(x, z, 1.15, 0.85, 1.05, woodMat, 0, true, true);
+      block.visible = false;
+      const furniture = makeCoverFurniture(kind);
+      furniture.position.set(x, 0, z);
+      this.scene.add(furniture);
       this.covers.push({
         x,
         z: z + (z < 20 ? 0.85 : -0.85),
         box: { minX: x - 0.7, maxX: x + 0.7, minZ: z - 0.6, maxZ: z + 0.6 },
       });
     };
-    crate(-1.15, 12.4);
-    crate(1.2, 17.2);
-    crate(-1.2, 23.5);
-    crate(1.15, 29.2);
+    crate(-1.15, 12.4, "cabinet");
+    crate(1.2, 17.2, "desk");
+    crate(-1.2, 23.5, "crate");
+    crate(1.15, 29.2, "cabinet");
 
-    addBox(-3.2, 2.2, 1.3, 0.55, 1.7, woodMat);
-    addBox(3.1, 2.4, 1.4, 0.6, 1.15, woodMat);
-    addBox(-3.3, 6.2, 0.7, 1.6, 1.2, metalMat);
+    addBox(-3.2, 2.2, 1.3, 0.55, 1.7, woodMat).visible = false;
+    addBox(3.1, 2.4, 1.4, 0.6, 1.15, woodMat).visible = false;
+    addBox(-3.3, 6.2, 0.7, 1.6, 1.2, metalMat).visible = false;
 
     this.keyMesh = new THREE.Mesh(
       new THREE.TorusGeometry(0.08, 0.025, 8, 12),

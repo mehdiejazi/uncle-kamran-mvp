@@ -197,9 +197,9 @@ export function floorMaps(size = 256): SurfaceMaps {
       const n = fbm(x / 10, y / 10, 8, 3);
       const i = y * size + x;
       height[i] = grout ? 0.1 : puddle ? 0.22 : 0.4 + n * 0.15;
-      rough[i] = grout ? 0.9 : puddle ? 0.08 + (1 - wet) * 0.1 : 0.55 + n * 0.25;
+      rough[i] = grout ? 0.94 : puddle ? 0.2 + (1 - wet) * 0.05 : 0.48 + n * 0.07;
       const p = i * 4;
-      const base = grout ? 36 : puddle ? 28 : 58 + n * 22;
+      const base = grout ? 22 : puddle ? 18 : 34 + n * 12;
       img.data[p] = base + 6;
       img.data[p + 1] = base + 2;
       img.data[p + 2] = base;
@@ -287,11 +287,11 @@ let cached: NoirMaterials | null = null;
 export function noirMaterials(): NoirMaterials {
   if (cached) return cached;
   cached = {
-    plaster: std(plasterMaps(), { color: 0x8d7d6c }),
+    plaster: std(plasterMaps(), { color: 0x6a6e72 }),
     brick: std(brickMaps(), { color: 0xb08970 }),
     wood: std(woodMaps(), { color: 0xc4a07a, roughness: 0.7 }),
     metal: std(metalMaps(), { color: 0x9aa3aa, metalness: 0.72, roughness: 0.45 }),
-    floor: std(floorMaps(), { color: 0x8d8478, metalness: 0.08 }),
+    floor: std(floorMaps(), { color: 0x6f6a62, metalness: 0.02, roughness: 1, envMapIntensity: 0.12 }),
     fabric: std(fabricMaps(), { color: 0x3a342e }),
     marble: new THREE.MeshPhysicalMaterial({
       map: marbleMaps().map,

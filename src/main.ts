@@ -21,6 +21,7 @@ import {
   toggleFullscreen,
 } from "./fullscreen";
 import { GraphicsPipeline } from "./graphics/pipeline";
+import { preloadCharacters } from "./character";
 import { NightmareGame } from "./nightmare";
 import { StageGame } from "./stage";
 
@@ -152,8 +153,8 @@ function showTitle(): void {
   };
   ui.querySelector("#btn-start")?.addEventListener("click", () => void go(showComic));
   ui.querySelector("#btn-comic")?.addEventListener("click", () => void go(showComic));
-  ui.querySelector("#btn-stage")?.addEventListener("click", () => void go(showStage));
-  ui.querySelector("#btn-night")?.addEventListener("click", () => void go(() => showNightmare()));
+  ui.querySelector("#btn-stage")?.addEventListener("click", () => void go(() => void showStage()));
+  ui.querySelector("#btn-night")?.addEventListener("click", () => void go(() => void showNightmare()));
 }
 
 function setupTitleScene(): void {
@@ -187,7 +188,7 @@ function showComic(): void {
   canvas.style.visibility = "hidden";
   comic = new ComicPlayer(ui, () => {
     if (input.isTouch) enterFullscreenFromGesture();
-    showStage();
+    void showStage();
   });
   comic.start();
 }
@@ -250,7 +251,7 @@ function hudShell(kind: "stage" | "nightmare"): void {
   ui.querySelector("#to-title")?.addEventListener("click", () => showTitle());
   ui.querySelector("#retry")?.addEventListener("click", () => {
     if (input.isTouch) enterFullscreenFromGesture();
-    showStage();
+    void showStage();
   });
 }
 
@@ -267,7 +268,8 @@ function setPaused(v: boolean): void {
   if (v) input.releaseLock();
 }
 
-function showStage(): void {
+async function showStage(): Promise<void> {
+  await preloadCharacters();
   cleanupPlay();
   screen = "stage";
   document.body.classList.add("playing");
@@ -293,7 +295,7 @@ function showStage(): void {
       },
       onNightmare: (choice: StageChoice) => {
         vars = applyDelta(vars, STAGE_CHOICES[choice].delta);
-        showNightmare(choice);
+        void showNightmare(choice);
       },
     },
   );
@@ -303,7 +305,8 @@ function showStage(): void {
   }
 }
 
-function showNightmare(fromChoice?: StageChoice): void {
+async function showNightmare(fromChoice?: StageChoice): Promise<void> {
+  await preloadCharacters();
   cleanupPlay();
   screen = "nightmare";
   document.body.classList.add("playing");
@@ -412,6 +415,7 @@ function loop(now: number): void {
 }
 
 canvas.addEventListener("click", onCanvasClick);
+void preloadCharacters();
 showTitle();
 requestAnimationFrame(loop);
 
@@ -433,8 +437,8 @@ window.__kamran = {
   jump: (s) => {
     if (s === "title") showTitle();
     if (s === "comic") showComic();
-    if (s === "stage") showStage();
-    if (s === "nightmare") showNightmare();
+    if (s === "stage") void showStage();
+    if (s === "nightmare") void showNightmare();
   },
   stage: () => stage,
   nightmare: () => nightmare,

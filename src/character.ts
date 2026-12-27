@@ -1,18 +1,68 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { applyShadow, noirMaterials } from "./graphics/materials";
 
 export interface ActorRig {
   root: THREE.Group;
   body: THREE.Group;
-  head: THREE.Mesh;
-  torso: THREE.Mesh;
-  coat: THREE.Mesh;
+  head: THREE.Object3D;
+  torso: THREE.Object3D;
+  coat: THREE.Object3D;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   gun: THREE.Group;
   blob: THREE.Mesh;
+  mixer?: THREE.AnimationMixer;
+  actions?: Record<string, THREE.AnimationAction>;
+  currentAction?: string;
+  lastAnimMs?: number;
+  skinned?: boolean;
+}
+
+interface LoadedHuman {
+  scene: THREE.Object3D;
+  animations: THREE.AnimationClip[];
+  scale: number;
+  footOffset: number;
+}
+
+let loaded: LoadedHuman | null = null;
+let loadPromise: Promise<void> | null = null;
+
+const TINT: Record<"kamran" | "guard" | "student", number> = {
+  kamran: 0x1c2028,
+  guard: 0x2d3338,
+  student: 0x2a3128,
+};
+
+export function preloadCharacters(): Promise<void> {
+  if (!loadPromise) {
+    loadPromise = new Promise((resolve) => {
+      const url = `${import.meta.env.BASE_URL}models/Soldier.glb`;
+      new GLTFLoader().load(
+        url,
+        (gltf) => {
+          const box = new THREE.Box3().setFromObject(gltf.scene);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          const scale = 1.75 / Math.max(size.y, 0.001);
+          loaded = {
+            scene: gltf.scene,
+            animations: gltf.animations,
+            scale,
+            footOffset: -box.min.y * scale,
+          };
+          resolve();
+        },
+        undefined,
+        () => resolve(),
+      );
+    });
+  }
+  return loadPromise;
 }
 
 function fabric(color: number): THREE.MeshStandardMaterial {
@@ -36,54 +86,102 @@ function limb(mat: THREE.Material, radius: number, length: number): THREE.Group 
   return g;
 }
 
-export function createActor(kind: "kamran" | "guard" | "student"): ActorRig {
+function shadowBlob(): THREE.Mesh {
+  const blob = new THREE.Mesh(
+    new THREE.CircleGeometry(0.38, 16),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38 }),
+  );
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.02;
+  return blob;
+}
+
+function tintModel(root: THREE.Object3D, kind: "kamran" | "guard" | "student"): void {
+  const tint = new THREE.Color(TINT[kind]);
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    const apply = (mat: THREE.Material) => {
+      const next = mat.clone() as THREE.MeshStandardMaterial;
+      const name = `${mat.name} ${mesh.name}`.toLowerCase();
+      const skin = /skin|head|face|eye|teeth/.test(name);
+      if (!skin && next.color) {
+        next.color.multiply(tint).multiplyScalar(kind === "kamran" ? 0.72 : 0.85);
+      } else if (next.color) {
+        next.color.multiplyScalar(0.82);
+      }
+      if ("roughness" in next) next.roughness = Math.min(0.92, (next.roughness ?? 0.6) + 0.12);
+      if ("metalness" in next) next.metalness = Math.min(next.metalness ?? 0, 0.08);
+      if ("envMapIntensity" in next) next.envMapIntensity = 0.35;
+      return next;
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(apply) : apply(mesh.material);
+  });
+}
+
+function createSkinned(kind: "kamran" | "guard" | "student"): ActorRig | null {
+  if (!loaded) return null;
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  const model = cloneSkinned(loaded.scene);
+  model.scale.setScalar(loaded.scale);
+  model.position.y = loaded.footOffset;
+  tintModel(model, kind);
+  body.add(model);
+  const blob = shadowBlob();
+  root.add(body, blob);
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions: Record<string, THREE.AnimationAction> = {};
+  for (const clip of loaded.animations) {
+    actions[clip.name] = mixer.clipAction(clip);
+  }
+  const idle = actions.Idle ?? actions.idle ?? Object.values(actions)[0];
+  idle?.play();
+
+  const dummy = new THREE.Group();
+  const gun = new THREE.Group();
+  return {
+    root,
+    body,
+    head: model,
+    torso: model,
+    coat: model,
+    leftArm: dummy,
+    rightArm: dummy,
+    leftLeg: dummy,
+    rightLeg: dummy,
+    gun,
+    blob,
+    mixer,
+    actions,
+    currentAction: idle ? (actions.Idle ? "Idle" : Object.keys(actions)[0]) : undefined,
+    lastAnimMs: performance.now(),
+    skinned: true,
+  };
+}
+
+function createProcedural(kind: "kamran" | "guard" | "student"): ActorRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
-  const coatColor = kind === "kamran" ? 0x161412 : kind === "guard" ? 0x3e4636 : 0x3a4034;
+  const coatColor = TINT[kind];
   const skin = kind === "student" ? 0xc9a27e : 0xb89270;
-  const pants = kind === "guard" ? 0x2c3228 : 0x1c1a18;
   const cloth = fabric(coatColor);
-  const pantMat = fabric(pants);
+  const pantMat = fabric(0x1c1a18);
 
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.42, 4, 10), cloth);
   torso.position.y = 1.16;
-
-  const coat = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.3, kind === "student" ? 0.95 : 0.82, 12, 1, true),
-    cloth,
-  );
-  coat.position.y = kind === "student" ? 0.92 : 1.0;
-
-  const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.04), cloth);
-  lapelL.position.set(-0.1, 1.32, 0.18);
-  lapelL.rotation.z = 0.25;
-  const lapelR = lapelL.clone();
-  lapelR.position.x = 0.1;
-  lapelR.rotation.z = -0.25;
-
+  const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.86, 12, 1, true), cloth);
+  coat.position.y = 0.98;
   const head = new THREE.Mesh(
     new THREE.SphereGeometry(0.145, 14, 12),
     new THREE.MeshStandardMaterial({ color: skin, roughness: 0.62 }),
   );
   head.position.y = 1.58;
-  head.scale.set(0.92, 1.08, 0.95);
-
-  const jaw = new THREE.Mesh(
-    new THREE.SphereGeometry(0.09, 10, 8),
-    new THREE.MeshStandardMaterial({ color: skin, roughness: 0.64 }),
-  );
-  jaw.position.set(0, 1.48, 0.05);
-  jaw.scale.set(1.1, 0.7, 0.9);
-
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.155, 12, 10, 0, Math.PI * 2, 0, Math.PI / 1.7),
-    new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.78 }),
-  );
-  hair.position.set(0, 1.64, -0.01);
-  hair.scale.set(1.05, 0.85, 1.15);
-
   const leftArm = limb(cloth, 0.055, 0.42);
   leftArm.position.set(-0.3, 1.4, 0);
   const rightArm = limb(cloth, 0.055, 0.42);
@@ -92,80 +190,26 @@ export function createActor(kind: "kamran" | "guard" | "student"): ActorRig {
   leftLeg.position.set(-0.11, 0.78, 0);
   const rightLeg = limb(pantMat, 0.065, 0.52);
   rightLeg.position.set(0.11, 0.78, 0);
-
   const gun = new THREE.Group();
-  if (kind !== "student") {
-    const metal = noirMaterials().metal;
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.2), metal);
-    const grip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.11, 0.055),
-      noirMaterials().wood,
-    );
-    grip.position.set(0, -0.08, 0.03);
-    gun.add(slide, grip);
-    gun.position.set(0, -0.5, 0.06);
-    rightArm.add(gun);
-  }
-
-  const blob = new THREE.Mesh(
-    new THREE.CircleGeometry(0.38, 16),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38 }),
-  );
-  blob.rotation.x = -Math.PI / 2;
-  blob.position.y = 0.02;
-
-  body.add(torso, coat, lapelL, lapelR, head, jaw, hair, leftArm, rightArm, leftLeg, rightLeg);
+  const blob = shadowBlob();
+  body.add(torso, coat, head, leftArm, rightArm, leftLeg, rightLeg);
   root.add(blob);
-
-  if (kind === "kamran") {
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0xdde6ea,
-      metalness: 0.2,
-      roughness: 0.15,
-      transparent: true,
-      opacity: 0.45,
-    });
-    const lensL = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 6, 12), glassMat);
-    const lensR = lensL.clone();
-    lensL.position.set(-0.05, 1.58, 0.13);
-    lensR.position.set(0.05, 1.58, 0.13);
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.008), glassMat);
-    bridge.position.set(0, 1.58, 0.14);
-    const tie = new THREE.Mesh(
-      new THREE.BoxGeometry(0.045, 0.28, 0.02),
-      new THREE.MeshStandardMaterial({ color: 0x6a2430, roughness: 0.55 }),
-    );
-    tie.position.set(0, 1.22, 0.2);
-    const collar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.14, 0.08, 10),
-      new THREE.MeshStandardMaterial({ color: 0xe8e0d4, roughness: 0.7 }),
-    );
-    collar.position.y = 1.42;
-    body.add(lensL, lensR, bridge, tie, collar);
-  }
-
-  if (kind === "guard") {
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.17, 0.07, 12),
-      fabric(0x2f382c),
-    );
-    cap.position.y = 1.72;
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.015, 12), fabric(0x2a3228));
-    brim.position.y = 1.68;
-    body.add(cap, brim);
-  }
-
-  if (kind === "student") {
-    const hood = new THREE.Mesh(
-      new THREE.SphereGeometry(0.17, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-      fabric(0x34382c),
-    );
-    hood.position.y = 1.62;
-    body.add(hood);
-  }
-
   applyShadow(root, true, false);
   return { root, body, head, torso, coat, leftArm, rightArm, leftLeg, rightLeg, gun, blob };
+}
+
+export function createActor(kind: "kamran" | "guard" | "student"): ActorRig {
+  return createSkinned(kind) ?? createProcedural(kind);
+}
+
+function fadeTo(rig: ActorRig, name: string): void {
+  if (!rig.actions || rig.currentAction === name) return;
+  const next = rig.actions[name];
+  if (!next) return;
+  const prev = rig.currentAction ? rig.actions[rig.currentAction] : undefined;
+  next.reset().setEffectiveWeight(1).fadeIn(0.18).play();
+  prev?.fadeOut(0.18);
+  rig.currentAction = name;
 }
 
 export function animateActor(
@@ -176,6 +220,21 @@ export function animateActor(
   crouch: boolean,
   speed = 1,
 ): void {
+  if (rig.skinned && rig.mixer) {
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - (rig.lastAnimMs ?? now)) / 1000));
+    rig.lastAnimMs = now;
+    const run = moving && !crouch && !aiming && speed >= 1;
+    const walk = moving || crouch;
+    const want = run && rig.actions?.Run ? "Run" : walk && rig.actions?.Walk ? "Walk" : rig.actions?.Idle ? "Idle" : rig.currentAction;
+    if (want) fadeTo(rig, want);
+    const action = rig.currentAction ? rig.actions?.[rig.currentAction] : undefined;
+    if (action) action.timeScale = crouch ? 0.7 : aiming ? 0.85 : 1;
+    rig.mixer.update(dt);
+    rig.body.position.y = crouch ? -0.22 : 0;
+    return;
+  }
+
   const amp = moving ? 0.55 * speed : 0.04;
   const swing = Math.sin(t * (moving ? 9 : 2)) * amp;
   rig.leftLeg.rotation.x = swing;
@@ -185,6 +244,5 @@ export function animateActor(
   rig.rightArm.rotation.z = aiming ? -0.15 : 0;
   rig.body.position.y = (crouch ? -0.28 : 0) + Math.sin(t * 1.6) * 0.012;
   rig.body.scale.y = crouch ? 0.82 : 1;
-  rig.coat.rotation.x = moving ? Math.sin(t * 9) * 0.04 : 0;
   rig.head.rotation.x = aiming ? -0.08 : Math.sin(t * 1.4) * 0.03;
 }
