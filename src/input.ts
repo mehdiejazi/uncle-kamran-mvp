@@ -8,6 +8,7 @@ export class Input {
   coverPressed = false;
   interactPressed = false;
   pausePressed = false;
+  choicePressed: number | null = null;
   pointerLocked = false;
   lookTouchId: number | null = null;
   lookLastX = 0;
@@ -104,6 +105,7 @@ export class Input {
     this.coverPressed = false;
     this.interactPressed = false;
     this.pausePressed = false;
+    this.choicePressed = null;
   }
 
   axis(): { x: number; y: number } {
@@ -129,9 +131,18 @@ export class Input {
     if (e.code === "KeyC") this.coverPressed = true;
     if (e.code === "KeyE") this.interactPressed = true;
     if (e.code === "Escape") this.pausePressed = true;
+    if (e.code === "Digit1" || e.code === "Numpad1") this.choicePressed = 0;
+    if (e.code === "Digit2" || e.code === "Numpad2") this.choicePressed = 1;
+    if (e.code === "Digit3" || e.code === "Numpad3") this.choicePressed = 2;
+  }
+
+  dialogueOpen(): boolean {
+    const dialogue = document.querySelector("#dialogue");
+    return !!dialogue && !dialogue.classList.contains("hidden");
   }
 
   private onMouseMove(e: MouseEvent): void {
+    if (this.dialogueOpen()) return;
     if (this.pointerLocked) {
       this.mouseDX += e.movementX;
       this.mouseDY += e.movementY;

@@ -442,8 +442,13 @@ export class StageGame {
 
   update(dtRaw: number, input: Input): void {
     if (this.dead) return;
-    if (this.paused || this.choiceMade) {
-      this.hud.lockHint.classList.toggle("hidden", input.pointerLocked || input.isTouch);
+    const dialogueOpen = !this.hud.dialogue.classList.contains("hidden");
+    if (dialogueOpen) {
+      input.releaseLock();
+      this.activateDialogueChoice(input);
+    }
+    if (this.paused || this.choiceMade || dialogueOpen) {
+      this.hud.lockHint.classList.add("hidden");
       input.endFrame();
       return;
     }
@@ -803,7 +808,15 @@ export class StageGame {
     }
   }
 
+  private activateDialogueChoice(input: Input): void {
+    if (input.choicePressed == null) return;
+    const buttons = this.hud.dialogue.querySelectorAll("button");
+    const btn = buttons[input.choicePressed] as HTMLButtonElement | undefined;
+    btn?.click();
+  }
+
   private showChoice(): void {
+    if (document.pointerLockElement) document.exitPointerLock();
     this.hud.dialogue.classList.remove("hidden");
     this.hud.dialogue.innerHTML = `
       <h3>دانشجو</h3>

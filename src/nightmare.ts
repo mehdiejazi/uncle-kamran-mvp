@@ -302,9 +302,14 @@ export class NightmareGame {
       input.endFrame();
       return;
     }
-    if (this.paused) {
+    const dialogueOpen = !this.hud.dialogue.classList.contains("hidden");
+    if (dialogueOpen) {
+      input.releaseLock();
+      this.activateDialogueChoice(input);
+    }
+    if (this.paused || dialogueOpen) {
       this.updateCamera();
-      this.hud.lockHint.classList.toggle("hidden", input.pointerLocked || input.isTouch);
+      this.hud.lockHint.classList.add("hidden");
       input.endFrame();
       return;
     }
@@ -364,6 +369,13 @@ export class NightmareGame {
     }
   }
 
+  private activateDialogueChoice(input: Input): void {
+    if (input.choicePressed == null) return;
+    const buttons = this.hud.dialogue.querySelectorAll("button");
+    const btn = buttons[input.choicePressed] as HTMLButtonElement | undefined;
+    btn?.click();
+  }
+
   private speakMirror(m: Mirror): void {
     this.speaking = true;
     m.used = true;
@@ -373,6 +385,7 @@ export class NightmareGame {
     (m.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.9;
     m.light.intensity = 5;
     this.camYaw = Math.atan2(m.x - this.player.x, m.z - this.player.z);
+    if (document.pointerLockElement) document.exitPointerLock();
     this.hud.dialogue.classList.remove("hidden");
     this.hud.dialogue.innerHTML = `
       <h3>${m.current}</h3>
@@ -398,6 +411,7 @@ export class NightmareGame {
     this.asked = true;
     this.speaking = true;
     audio.playGuitarChord();
+    if (document.pointerLockElement) document.exitPointerLock();
     this.hud.dialogue.classList.remove("hidden");
     this.hud.dialogue.innerHTML = `
       <h3>قاضی خودِ شماست</h3>

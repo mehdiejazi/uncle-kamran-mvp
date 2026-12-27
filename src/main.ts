@@ -1,7 +1,6 @@
 import "./style.css";
-import * as THREE from "three";
 import { audio } from "./audio";
-import { ComicPlayer } from "./comic";
+import { ComicPlayer, preloadComicArt } from "./comic";
 import { Input } from "./input";
 import {
   applyDelta,
@@ -63,8 +62,6 @@ let comic: ComicPlayer | null = null;
 let stage: StageGame | null = null;
 let nightmare: NightmareGame | null = null;
 let last = performance.now();
-let titleScene: THREE.Scene | null = null;
-let titleCam: THREE.PerspectiveCamera | null = null;
 let pausedUi = false;
 
 function varsLine(): string {
@@ -76,7 +73,6 @@ function resize(): void {
   gfx.setSize(w, h);
   stage?.resize(w, h);
   nightmare?.resize(w, h);
-  titleCam && ((titleCam.aspect = w / h), titleCam.updateProjectionMatrix());
 }
 
 function scheduleResize(): void {
@@ -126,18 +122,21 @@ function showTitle(): void {
   screen = "title";
   audio.setMode("title");
   document.body.classList.remove("bullet-time", "playing");
-  canvas.style.visibility = "visible";
-  setupTitleScene();
+  canvas.style.visibility = "hidden";
+  preloadComicArt();
+  const titleArt = new URL(`${import.meta.env.BASE_URL}art/title-screen.jpg`, window.location.href).href;
   ui.innerHTML = `
-    <section class="screen title-screen" dir="rtl">
-      <p class="title-kicker">برش قابل بازی — نسخهٔ آزمایشی</p>
-      <h1>عمو کامران:<br/>تهران — راه سوم</h1>
-      <p class="title-sub">تهران، اواخر دههٔ ۱۳۴۰. یک پیش‌درآمد، یک طبقهٔ بازداشت، یک کابوس. پرونده امشب بسته نمی‌شود.</p>
-      <div class="title-actions">
-        <button class="btn primary" id="btn-start">شروع از پیش‌درآمد</button>
-        <button class="btn" id="btn-comic">پیش‌درآمد: ساعت سه و هفده دقیقه</button>
-        <button class="btn" id="btn-stage">فصل اول: زندانیان طبقه سوم</button>
-        <button class="btn" id="btn-night">کابوس اول: دادگاه آینه‌ها</button>
+    <section class="screen title-screen title-art" dir="rtl" style="--title-art: url('${titleArt}')">
+      <div class="title-copy">
+        <p class="title-kicker">برش قابل بازی — نسخهٔ آزمایشی</p>
+        <h1>عمو کامران:<br/>تهران — راه سوم</h1>
+        <p class="title-sub">تهران، اواخر دههٔ ۱۳۴۰. یک پیش‌درآمد، یک طبقهٔ بازداشت، یک کابوس. پرونده امشب بسته نمی‌شود.</p>
+        <div class="title-actions">
+          <button class="btn primary" id="btn-start">شروع از پیش‌درآمد</button>
+          <button class="btn" id="btn-comic">پیش‌درآمد: ساعت سه و هفده دقیقه</button>
+          <button class="btn" id="btn-stage">فصل اول: زندانیان طبقه سوم</button>
+          <button class="btn" id="btn-night">کابوس اول: دادگاه آینه‌ها</button>
+        </div>
       </div>
       <div class="grain"></div>
       <div class="vignette"></div>
@@ -155,30 +154,6 @@ function showTitle(): void {
   ui.querySelector("#btn-comic")?.addEventListener("click", () => void go(showComic));
   ui.querySelector("#btn-stage")?.addEventListener("click", () => void go(() => void showStage()));
   ui.querySelector("#btn-night")?.addEventListener("click", () => void go(() => void showNightmare()));
-}
-
-function setupTitleScene(): void {
-  titleScene = new THREE.Scene();
-  titleScene.background = new THREE.Color(0x0b0908);
-  titleScene.fog = new THREE.FogExp2(0x0b0908, 0.05);
-  const { w, h } = viewportSize();
-  titleCam = new THREE.PerspectiveCamera(50, w / h, 0.1, 40);
-  titleCam.position.set(0, 1.6, 6);
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(20, 20),
-    new THREE.MeshStandardMaterial({ color: 0x1a1612, roughness: 0.9 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  titleScene.add(floor);
-  const lamp = new THREE.PointLight(0xffb15a, 12, 16, 1.5);
-  lamp.position.set(1.5, 3, 2);
-  titleScene.add(lamp, new THREE.AmbientLight(0x665544, 0.3));
-  const silhouette = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.35, 1.1, 4, 8),
-    new THREE.MeshStandardMaterial({ color: 0x161310, roughness: 0.8 }),
-  );
-  silhouette.position.set(0.2, 1.05, 1.2);
-  titleScene.add(silhouette);
 }
 
 function showComic(): void {
@@ -258,9 +233,10 @@ function hudShell(kind: "stage" | "nightmare"): void {
 
 function onCanvasClick(e?: MouseEvent): void {
   const target = (e?.target as HTMLElement | null) ?? null;
-  if (target?.closest("button, .pause, .death, .choice-panel, .summary")) return;
+  if (target?.closest("button, .pause, .death, .choice-panel, .summary, .dialogue")) return;
   void ensureAudio();
-  if ((screen === "stage" || screen === "nightmare") && !pausedUi) input.requestLock();
+  const dialogueOpen = input.dialogueOpen();
+  if ((screen === "stage" || screen === "nightmare") && !pausedUi && !dialogueOpen) input.requestLock();
 }
 
 function setPaused(v: boolean): void {
@@ -321,6 +297,7 @@ async function showNightmare(fromChoice?: StageChoice): Promise<void> {
   if (fromChoice) {
     const d = ui.querySelector("#dialogue")!;
     d.classList.remove("hidden");
+    input.releaseLock();
     d.innerHTML = `<h3>بعد از انتخاب</h3><p>${STAGE_CHOICES[fromChoice].body}</p><button class="btn primary" id="enter-nm">ورود به کابوس</button>`;
     d.querySelector("#enter-nm")?.addEventListener("click", () => d.classList.add("hidden"));
   }
@@ -384,8 +361,6 @@ function cleanupPlay(): void {
   stage = null;
   nightmare?.dispose();
   nightmare = null;
-  titleScene = null;
-  titleCam = null;
   pausedUi = false;
   input.releaseLock();
 }
@@ -400,11 +375,7 @@ function loop(now: number): void {
     input.pausePressed = false;
   }
 
-  if (screen === "title" && titleScene && titleCam) {
-    titleCam.position.x = Math.sin(now * 0.0002) * 0.4;
-    titleCam.lookAt(0.2, 1.2, 1.2);
-    gfx.render(titleScene, titleCam, now);
-  } else if (screen === "stage" && stage) {
+  if (screen === "stage" && stage) {
     stage.update(dt, input);
     gfx.render(stage.scene, stage.camera, now);
     ui.querySelector("#vig")?.classList.toggle("bullet", document.body.classList.contains("bullet-time"));
