@@ -3,6 +3,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { applyShadow, noirMaterials } from "./graphics/materials";
 
+export type ActorKind = "kamran" | "guard" | "student";
+
 export interface ActorRig {
   root: THREE.Group;
   body: THREE.Group;
@@ -20,6 +22,8 @@ export interface ActorRig {
   currentAction?: string;
   lastAnimMs?: number;
   skinned?: boolean;
+  stagger?: number;
+  fallen?: number;
 }
 
 interface LoadedHuman {
@@ -29,38 +33,48 @@ interface LoadedHuman {
   footOffset: number;
 }
 
-let loaded: LoadedHuman | null = null;
+const MODEL_FILE: Record<ActorKind, string> = {
+  kamran: "kamran.glb",
+  guard: "shahrbani.glb",
+  student: "student.glb",
+};
+
+const loaded: Partial<Record<ActorKind, LoadedHuman>> = {};
 let loadPromise: Promise<void> | null = null;
 
-const TINT: Record<"kamran" | "guard" | "student", number> = {
+const TINT: Record<ActorKind, number> = {
   kamran: 0x1c2028,
   guard: 0x2d3338,
   student: 0x2a3128,
 };
 
+function loadOne(kind: ActorKind): Promise<void> {
+  return new Promise((resolve) => {
+    const url = `${import.meta.env.BASE_URL}models/${MODEL_FILE[kind]}`;
+    new GLTFLoader().load(
+      url,
+      (gltf) => {
+        const box = new THREE.Box3().setFromObject(gltf.scene);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scale = 1.75 / Math.max(size.y, 0.001);
+        loaded[kind] = {
+          scene: gltf.scene,
+          animations: gltf.animations,
+          scale,
+          footOffset: -box.min.y * scale,
+        };
+        resolve();
+      },
+      undefined,
+      () => resolve(),
+    );
+  });
+}
+
 export function preloadCharacters(): Promise<void> {
   if (!loadPromise) {
-    loadPromise = new Promise((resolve) => {
-      const url = `${import.meta.env.BASE_URL}models/Soldier.glb`;
-      new GLTFLoader().load(
-        url,
-        (gltf) => {
-          const box = new THREE.Box3().setFromObject(gltf.scene);
-          const size = new THREE.Vector3();
-          box.getSize(size);
-          const scale = 1.75 / Math.max(size.y, 0.001);
-          loaded = {
-            scene: gltf.scene,
-            animations: gltf.animations,
-            scale,
-            footOffset: -box.min.y * scale,
-          };
-          resolve();
-        },
-        undefined,
-        () => resolve(),
-      );
-    });
+    loadPromise = Promise.all([loadOne("kamran"), loadOne("guard"), loadOne("student")]).then(() => undefined);
   }
   return loadPromise;
 }
@@ -96,54 +110,44 @@ function shadowBlob(): THREE.Mesh {
   return blob;
 }
 
-function tintModel(root: THREE.Object3D, kind: "kamran" | "guard" | "student"): void {
-  const tint = new THREE.Color(TINT[kind]);
+function prepareModel(root: THREE.Object3D): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.castShadow = true;
     mesh.receiveShadow = false;
-    const apply = (mat: THREE.Material) => {
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const cloned = mats.map((mat) => {
       const next = mat.clone() as THREE.MeshStandardMaterial;
-      const name = `${mat.name} ${mesh.name}`.toLowerCase();
-      const skin = /skin|head|face|eye|teeth/.test(name);
-      if (!skin && next.color) {
-        next.color.multiply(tint).multiplyScalar(kind === "kamran" ? 0.72 : 0.85);
-      } else if (next.color) {
-        next.color.multiplyScalar(0.82);
-      }
-      if ("roughness" in next) next.roughness = Math.min(0.92, (next.roughness ?? 0.6) + 0.12);
-      if ("metalness" in next) next.metalness = Math.min(next.metalness ?? 0, 0.08);
-      if ("envMapIntensity" in next) next.envMapIntensity = 0.35;
+      if ("envMapIntensity" in next) next.envMapIntensity = 0.4;
       return next;
-    };
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(apply) : apply(mesh.material);
+    });
+    mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0]!;
   });
 }
 
-function createSkinned(kind: "kamran" | "guard" | "student"): ActorRig | null {
-  if (!loaded) return null;
+function createSkinned(kind: ActorKind): ActorRig | null {
+  const src = loaded[kind];
+  if (!src) return null;
   const root = new THREE.Group();
   const body = new THREE.Group();
-  const model = cloneSkinned(loaded.scene);
-  model.scale.setScalar(loaded.scale);
-  model.position.y = loaded.footOffset;
-  model.rotation.y = Math.PI;
-  tintModel(model, kind);
+  const model = cloneSkinned(src.scene);
+  model.scale.setScalar(src.scale);
+  model.position.y = src.footOffset;
+  prepareModel(model);
   body.add(model);
   const blob = shadowBlob();
   root.add(body, blob);
 
   const mixer = new THREE.AnimationMixer(model);
   const actions: Record<string, THREE.AnimationAction> = {};
-  for (const clip of loaded.animations) {
+  for (const clip of src.animations) {
     actions[clip.name] = mixer.clipAction(clip);
   }
   const idle = actions.Idle ?? actions.idle ?? Object.values(actions)[0];
   idle?.play();
 
   const dummy = new THREE.Group();
-  const gun = new THREE.Group();
   return {
     root,
     body,
@@ -154,17 +158,19 @@ function createSkinned(kind: "kamran" | "guard" | "student"): ActorRig | null {
     rightArm: dummy,
     leftLeg: dummy,
     rightLeg: dummy,
-    gun,
+    gun: dummy,
     blob,
     mixer,
     actions,
     currentAction: idle ? (actions.Idle ? "Idle" : Object.keys(actions)[0]) : undefined,
     lastAnimMs: performance.now(),
     skinned: true,
+    stagger: 0,
+    fallen: 0,
   };
 }
 
-function createProcedural(kind: "kamran" | "guard" | "student"): ActorRig {
+function createProcedural(kind: ActorKind): ActorRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -199,7 +205,7 @@ function createProcedural(kind: "kamran" | "guard" | "student"): ActorRig {
   return { root, body, head, torso, coat, leftArm, rightArm, leftLeg, rightLeg, gun, blob };
 }
 
-export function createActor(kind: "kamran" | "guard" | "student"): ActorRig {
+export function createActor(kind: ActorKind): ActorRig {
   return createSkinned(kind) ?? createProcedural(kind);
 }
 
@@ -225,14 +231,24 @@ export function animateActor(
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0, (now - (rig.lastAnimMs ?? now)) / 1000));
     rig.lastAnimMs = now;
-    const run = moving && !crouch && !aiming && speed >= 1;
+    if ((rig.fallen ?? 0) > 0) {
+      rig.fallen = Math.min(1, (rig.fallen ?? 0) + dt * 2.4);
+      rig.root.rotation.x = -Math.PI * 0.48 * rig.fallen;
+      rig.mixer.update(dt * 0.15);
+      return;
+    }
+    const run = moving && !crouch && !aiming && speed >= 0.95;
     const walk = moving || crouch;
-    const want = run && rig.actions?.Run ? "Run" : walk && rig.actions?.Walk ? "Walk" : rig.actions?.Idle ? "Idle" : rig.currentAction;
+    const want =
+      run && rig.actions?.Run ? "Run" : walk && rig.actions?.Walk ? "Walk" : rig.actions?.Idle ? "Idle" : rig.currentAction;
     if (want) fadeTo(rig, want);
     const action = rig.currentAction ? rig.actions?.[rig.currentAction] : undefined;
     if (action) action.timeScale = crouch ? 0.7 : aiming ? 0.85 : 1;
     rig.mixer.update(dt);
-    rig.body.position.y = crouch ? -0.22 : 0;
+    const stagger = rig.stagger ?? 0;
+    if (stagger > 0) rig.stagger = Math.max(0, stagger - dt * 3.2);
+    rig.body.position.y = (crouch ? -0.28 : 0) + stagger * 0.04;
+    rig.body.rotation.x = stagger * 0.18;
     return;
   }
 

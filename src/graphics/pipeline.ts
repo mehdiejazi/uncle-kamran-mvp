@@ -74,7 +74,7 @@ export class GraphicsPipeline {
   }
 
   pixelCap(): number {
-    return this.effectiveMobile() ? 1.5 : 2;
+    return 1.5;
   }
 
   applyQuality(): void {

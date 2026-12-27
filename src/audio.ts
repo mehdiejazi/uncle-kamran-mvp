@@ -24,6 +24,7 @@ export class AudioEngine {
   private mode: MusicMode = "silent";
   private muted = false;
   private bullet = false;
+  private heartTimer: number | null = null;
   private started = false;
   private voices: Voice[] = [];
 
@@ -83,6 +84,37 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this.filter.frequency.setTargetAtTime(on ? 680 : 12000, t, 0.08);
     if (this.musicGain) this.musicGain.gain.setTargetAtTime(on ? 0.16 : 0.22, t, 0.08);
+    if (on) this.startHeartbeat();
+    else this.stopHeartbeat();
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    const beat = () => {
+      if (!this.bullet || !this.ctx || !this.sfxGain) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(62, t);
+      osc.frequency.exponentialRampToValueAtTime(38, t + 0.16);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    };
+    beat();
+    this.heartTimer = window.setInterval(beat, 780);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartTimer !== null) {
+      clearInterval(this.heartTimer);
+      this.heartTimer = null;
+    }
   }
 
   setMode(mode: MusicMode): void {

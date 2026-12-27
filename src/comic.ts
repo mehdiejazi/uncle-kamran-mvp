@@ -121,7 +121,7 @@ export class ComicPlayer {
             <div class="caption">${panel.caption}</div>
             ${
               panel.speech
-                ? `<div class="speech ${panel.speech.side === "right" ? "right" : ""}">${panel.speech.text}</div>`
+                ? `<div class="speech ${panel.speech.side === "right" ? "right" : ""} ${this.index === 1 ? "speech-low" : ""}">${panel.speech.text}</div>`
                 : ""
             }
             <div class="monologue">${panel.monologue}</div>

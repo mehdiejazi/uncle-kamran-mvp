@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { audio } from "./audio";
 import { animateActor, createActor, type ActorRig } from "./character";
+import { placeShoulderCamera } from "./camera";
 import type { Input } from "./input";
 import { labelTexture } from "./textures";
 import { noirMaterials } from "./graphics/materials";
@@ -53,6 +54,9 @@ export interface StageHud {
   alert: HTMLElement;
   hp: HTMLElement;
   adrenaline: HTMLElement;
+  ammo: HTMLElement;
+  coverBadge: HTMLElement;
+  hitMarker: HTMLElement;
   vars: HTMLElement;
   dialogue: HTMLElement;
   lockHint: HTMLElement;
@@ -144,6 +148,11 @@ export class StageGame {
   private aiming = false;
   private bullet = false;
   private adrenaline = 100;
+  private ammo = 24;
+  private reloadCd = 0;
+  private recoil = 0;
+  private hitFlash = 0;
+  private sprinting = false;
   private shootCd = 0;
   private walkT = 0;
   private hasKey = false;
@@ -159,12 +168,14 @@ export class StageGame {
   private rain: THREE.LineSegments;
   private windowRain: THREE.LineSegments[] = [];
   private tracers: { line: THREE.Line; life: number }[] = [];
+  private shotDir = new THREE.Vector3();
   private muzzle: THREE.PointLight;
   private flash = 0;
   private hud: StageHud;
   private cb: StageCallbacks;
   private doorMesh: THREE.Object3D;
-  private keyMesh: THREE.Mesh;
+  private keyMesh: THREE.Group;
+  private muzzleFlash: THREE.Mesh;
   private radioMesh: THREE.Mesh;
   private time = 0;
   private footCd = 0;
@@ -292,11 +303,30 @@ export class StageGame {
     addBox(3.1, 2.4, 1.4, 0.6, 1.15, woodMat).visible = false;
     addBox(-3.3, 6.2, 0.7, 1.6, 1.2, metalMat).visible = false;
 
-    this.keyMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(0.08, 0.025, 8, 12),
-      new THREE.MeshStandardMaterial({ color: 0xd4b06a, metalness: 0.7, roughness: 0.3 }),
+    this.keyMesh = new THREE.Group();
+    const brass = new THREE.MeshStandardMaterial({
+      color: 0xd4b06a,
+      metalness: 0.72,
+      roughness: 0.28,
+      emissive: 0x6a4a18,
+      emissiveIntensity: 0.55,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.01, 8, 14), brass);
+    ring.rotation.x = Math.PI / 2;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.11), brass);
+    shaft.position.z = 0.07;
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.03, 0.02), brass);
+    tooth.position.set(0, -0.01, 0.11);
+    const dossier = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.018, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0xc2a36a, roughness: 0.86 }),
     );
-    this.keyMesh.position.set(3.1, 1.28, 2.4);
+    dossier.position.set(0.16, -0.01, 0.02);
+    this.keyMesh.add(ring, shaft, tooth, dossier);
+    this.keyMesh.position.set(3.1, 1.22, 2.4);
+    const keyGlow = new THREE.PointLight(0xe0a14a, 1.4, 2.2, 2);
+    keyGlow.position.set(0, 0.12, 0);
+    this.keyMesh.add(keyGlow);
     this.scene.add(this.keyMesh);
 
     this.radioMesh = new THREE.Mesh(
@@ -355,6 +385,11 @@ export class StageGame {
 
     this.muzzle = new THREE.PointLight(0xffd8a0, 0, 4, 2);
     this.scene.add(this.muzzle);
+    this.muzzleFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0 }),
+    );
+    this.scene.add(this.muzzleFlash);
 
     this.spawnGuard(0.2, 13.5, [
       { x: 0.2, z: 11 },
@@ -458,8 +493,16 @@ export class StageGame {
     const dt = dtRaw * scale;
     this.time += dtRaw;
     this.shootCd = Math.max(0, this.shootCd - dtRaw);
-    this.flash = Math.max(0, this.flash - dtRaw * 8);
-    this.muzzle.intensity = this.flash * 6;
+    this.reloadCd = Math.max(0, this.reloadCd - dtRaw);
+    this.recoil = Math.max(0, this.recoil - dtRaw * 8);
+    this.hitFlash = Math.max(0, this.hitFlash - dtRaw * 6);
+    this.flash = Math.max(0, this.flash - dtRaw * 14);
+    this.muzzle.intensity = this.flash * 10;
+    (this.muzzleFlash.material as THREE.MeshBasicMaterial).opacity = this.flash * 0.9;
+    this.muzzleFlash.scale.setScalar(0.7 + this.flash * 1.4);
+    if (this.ammo <= 0 && this.reloadCd <= 0) {
+      this.ammo = 24;
+    }
 
     if (this.bullet) {
       this.adrenaline = Math.max(0, this.adrenaline - dtRaw * 28);
@@ -469,7 +512,7 @@ export class StageGame {
     }
 
     this.camYaw -= input.mouseDX * 0.0024;
-    this.camPitch = clamp(this.camPitch + input.mouseDY * 0.002, -0.15, 0.55);
+    this.camPitch = clamp(this.camPitch + input.mouseDY * 0.002 - this.recoil * 0.01, -0.15, 0.55);
     this.aiming = input.shootHeld || input.keys.has("KeyQ");
 
     if (input.coverPressed) this.toggleCover();
@@ -477,6 +520,7 @@ export class StageGame {
 
     const axis = input.axis();
     const moving = Math.hypot(axis.x, axis.y) > 0.08 && !this.player.inCover;
+    this.sprinting = moving && !this.player.crouch && !this.aiming && Math.hypot(axis.x, axis.y) > 0.7;
     if (this.player.inCover) {
       this.player.crouch = true;
       this.player.x += -axis.x * dt * 1.4 * Math.cos(this.camYaw);
@@ -512,8 +556,10 @@ export class StageGame {
 
     if (this.aiming || moving) this.player.yaw = this.camYaw;
 
-    if ((input.shootPressed || input.shootHeld) && this.shootCd <= 0 && !this.freed) {
+    if ((input.shootPressed || input.shootHeld) && this.shootCd <= 0 && !this.freed && this.ammo > 0 && this.reloadCd <= 0) {
       this.firePlayer();
+    } else if ((input.shootPressed || input.shootHeld) && this.ammo <= 0 && this.reloadCd <= 0) {
+      this.reloadCd = 1.15;
     }
 
     this.updateGuards(dt, dtRaw);
@@ -521,7 +567,7 @@ export class StageGame {
     this.updateTracers(dtRaw);
     this.updateCamera();
     this.syncPlayerMesh();
-    animateActor(this.rig, this.walkT, moving, this.aiming, this.player.crouch);
+    animateActor(this.rig, this.walkT, moving, this.aiming, this.player.crouch, this.sprinting ? 1 : 0.6);
     animateActor(this.student, this.time, false, false, false);
     this.updatePrompt();
     this.updateHud();
@@ -606,11 +652,14 @@ export class StageGame {
 
   private firePlayer(): void {
     this.shootCd = this.bullet ? 0.18 : 0.28;
+    this.ammo = Math.max(0, this.ammo - 1);
     audio.playShot();
     this.flash = 1;
-    const origin = new THREE.Vector3(this.player.x, this.player.crouch ? 1.05 : 1.35, this.player.z);
-    const dir = new THREE.Vector3(Math.sin(this.camYaw), -this.camPitch * 0.15, Math.cos(this.camYaw)).normalize();
-    this.muzzle.position.copy(origin).addScaledVector(dir, 0.5);
+    this.recoil = 1;
+    this.camera.getWorldDirection(this.shotDir);
+    const origin = this.camera.position.clone().addScaledVector(this.shotDir, 0.35);
+    this.muzzle.position.copy(origin);
+    this.muzzleFlash.position.copy(origin);
 
     let hitGuard: Guard | null = null;
     let hitDist = 28;
@@ -618,27 +667,29 @@ export class StageGame {
       if (!g.alive) continue;
       const gx = g.x - origin.x;
       const gz = g.z - origin.z;
-      const proj = gx * dir.x + gz * dir.z;
+      const proj = gx * this.shotDir.x + gz * this.shotDir.z;
       if (proj < 0.2 || proj > hitDist) continue;
-      const px = origin.x + dir.x * proj;
-      const pz = origin.z + dir.z * proj;
+      const px = origin.x + this.shotDir.x * proj;
+      const pz = origin.z + this.shotDir.z * proj;
       const lat = Math.hypot(g.x - px, g.z - pz);
-      if (lat < 0.42 && losClear(this.player.x, this.player.z, g.x, g.z, this.losWalls)) {
+      if (lat < 0.48 && losClear(this.player.x, this.player.z, g.x, g.z, this.losWalls)) {
         hitDist = proj;
         hitGuard = g;
       }
     }
 
-    const end = origin.clone().addScaledVector(dir, hitGuard ? hitDist : 18);
+    const end = origin.clone().addScaledVector(this.shotDir, hitGuard ? hitDist : 22);
     this.spawnTracer(origin, end);
     if (hitGuard) {
       hitGuard.hp -= 1;
       hitGuard.state = "combat";
       hitGuard.suspicion = 1;
+      hitGuard.rig.stagger = 1;
+      this.hitFlash = 1;
       audio.playHit();
       if (hitGuard.hp <= 0) {
         hitGuard.alive = false;
-        hitGuard.rig.root.visible = false;
+        hitGuard.rig.fallen = 0.01;
         hitGuard.cone.visible = false;
       }
     }
@@ -653,9 +704,9 @@ export class StageGame {
 
   private spawnTracer(a: THREE.Vector3, b: THREE.Vector3): void {
     const geo = new THREE.BufferGeometry().setFromPoints([a, b]);
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe0a0 }));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xfff1c2 }));
     this.scene.add(line);
-    this.tracers.push({ line, life: 0.08 });
+    this.tracers.push({ line, life: 0.05 });
   }
 
   private updateTracers(dt: number): void {
@@ -672,8 +723,14 @@ export class StageGame {
     let anyCombat = false;
     let anySus = false;
     for (const g of this.guards) {
-      if (!g.alive) continue;
+      if (!g.alive) {
+        animateActor(g.rig, this.time, false, false, false);
+        continue;
+      }
       const sees = this.guardSees(g);
+      const heard =
+        (this.sprinting && Math.hypot(g.x - this.player.x, g.z - this.player.z) < 6.5) ||
+        false;
       if (sees) {
         g.suspicion = Math.min(1, g.suspicion + dt * (this.player.crouch ? 0.55 : 1.15));
         if (g.suspicion > 0.35 && g.state === "patrol") {
@@ -681,6 +738,13 @@ export class StageGame {
           audio.playAlert();
         }
         if (g.suspicion >= 1) g.state = "combat";
+      } else if (heard && g.state === "patrol") {
+        g.suspicion = Math.min(1, g.suspicion + dt * 0.7);
+        g.investigate = { x: this.player.x, z: this.player.z };
+        if (g.suspicion > 0.4) {
+          g.state = "suspicious";
+          audio.playAlert();
+        }
       } else if (g.state !== "combat") {
         g.suspicion = Math.max(0, g.suspicion - dt * 0.25);
         if (g.suspicion <= 0.05 && g.state === "suspicious" && !g.investigate) g.state = "patrol";
@@ -729,13 +793,14 @@ export class StageGame {
       g.z = res.z;
       g.rig.root.position.set(g.x, 0, g.z);
       g.rig.root.rotation.y = g.yaw;
-      animateActor(g.rig, this.time * 8 + g.x, dist > 0.1, g.state === "combat", false);
+      animateActor(g.rig, this.time * 8 + g.x, dist > 0.1, g.state === "combat", false, g.state === "combat" ? 1 : 0.55);
 
       g.shootCd -= dt;
       if (g.state === "combat" && sees && g.shootCd <= 0 && dist < 14) {
         g.shootCd = 0.85 + Math.random() * 0.4;
         audio.playShot();
-        const hitChance = this.player.inCover ? 0.18 : this.bullet ? 0.22 : 0.42;
+        const blocked = this.player.inCover && this.coverBlocks(g);
+        const hitChance = blocked ? 0.04 : this.player.inCover ? 0.1 : this.bullet ? 0.22 : 0.42;
         if (Math.random() < hitChance) {
           this.player.hp -= 9;
           audio.playHurt();
@@ -768,6 +833,18 @@ export class StageGame {
     if (Math.abs(diff) > 0.62) return false;
     if (this.player.inCover && dist > 3.2) return false;
     return losClear(g.x, g.z, this.player.x, this.player.z, this.losWalls);
+  }
+
+  private coverBlocks(g: Guard): boolean {
+    for (const c of this.covers) {
+      if (Math.hypot(this.player.x - c.x, this.player.z - c.z) > 1.2) continue;
+      const toPlayerX = this.player.x - g.x;
+      const toPlayerZ = this.player.z - g.z;
+      const toCoverX = c.box.minX + (c.box.maxX - c.box.minX) * 0.5 - g.x;
+      const toCoverZ = c.box.minZ + (c.box.maxZ - c.box.minZ) * 0.5 - g.z;
+      if (toCoverX * toPlayerX + toCoverZ * toPlayerZ > 0) return true;
+    }
+    return this.player.inCover;
   }
 
   private tryInteract(): void {
@@ -821,6 +898,7 @@ export class StageGame {
     this.hud.dialogue.innerHTML = `
       <h3>دانشجو</h3>
       <p>اگر بروم، پرونده باید بسوزد. یا به فرهمند دروغ بگویید. هیچ‌کدام تمیز نیست.</p>
+      <p class="pause-vars">${this.cb.varsText()}</p>
       <div class="row">
         <button class="btn primary" data-choice="quietEscape">خروج از در پشتی. پرونده بسوزد.</button>
         <button class="btn" data-choice="falseReport">گزارش ساختگی به سرگرد فرهمند</button>
@@ -840,11 +918,11 @@ export class StageGame {
   private updatePrompt(): void {
     const p = this.player;
     let text = "";
-    if (!this.hasKey && Math.hypot(p.x - 3.1, p.z - 2.4) < 1.5) text = "E / تعامل — برداشتن کلید";
-    else if (!this.radioUsed && Math.hypot(p.x + 3.2, p.z - 2.2) < 1.5) text = "E / تعامل — روشن کردن رادیو";
+    if (!this.hasKey && Math.hypot(p.x - 3.1, p.z - 2.4) < 1.5) text = "کلید [E] را بزنید — برداشتن کلید";
+    else if (!this.radioUsed && Math.hypot(p.x + 3.2, p.z - 2.2) < 1.5) text = "رادیو [E] را بزنید — روشن کردن رادیو";
     else if (!this.cellOpen && Math.hypot(p.x, p.z - 36.1) < 1.7)
-      text = this.hasKey ? "E / تعامل — باز کردن ۳-ب" : "۳-ب قفل است";
-    else if (this.cellOpen && !this.freed && Math.hypot(p.x, p.z - 39.2) < 1.8) text = "E / تعامل — حرف زدن با زندانی";
+      text = this.hasKey ? "در [E] را بزنید — باز کردن ۳-ب" : "۳-ب قفل است";
+    else if (this.cellOpen && !this.freed && Math.hypot(p.x, p.z - 39.2) < 1.8) text = "زندانی [E] را بزنید — حرف زدن";
     else if (!this.player.inCover) {
       for (const c of this.covers) {
         if (Math.hypot(p.x - c.x, p.z - c.z) < 1.35) {
@@ -860,6 +938,10 @@ export class StageGame {
   private updateHud(): void {
     this.hud.hp.style.width = `${this.player.hp}%`;
     this.hud.adrenaline.style.width = `${this.adrenaline}%`;
+    this.hud.ammo.textContent = this.reloadCd > 0 ? "خشاب…" : `فشنگ ${this.ammo}`;
+    this.hud.coverBadge.classList.toggle("hidden", !this.player.inCover);
+    this.hud.hitMarker.classList.toggle("hidden", this.hitFlash <= 0);
+    this.hud.hitMarker.classList.toggle("on", this.hitFlash > 0);
     this.hud.vars.textContent = this.cb.varsText();
     if (!this.hasKey) this.hud.objective.textContent = "کلید ۳-ب در دفتر است. بعد بروید سراغ سلول.";
     else if (!this.cellOpen) this.hud.objective.textContent = "با کلید به ۳-ب بروید. راهرو شلوغ است.";
@@ -1078,21 +1160,18 @@ export class StageGame {
   }
 
   private updateCamera(): void {
-    const dist = this.aiming ? 2.15 : 3.35;
-    const shoulder = this.aiming ? 0.55 : 0.38;
-    const height = this.player.crouch ? 1.22 : 1.62;
-    const sx = Math.cos(this.camYaw) * shoulder;
-    const sz = -Math.sin(this.camYaw) * shoulder;
-    const cx = this.player.x - Math.sin(this.camYaw) * dist + sx;
-    const cz = this.player.z - Math.cos(this.camYaw) * dist + sz;
-    const cy = height + this.camPitch * 1.4;
-    this.camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.22);
-    const look = new THREE.Vector3(
-      this.player.x + Math.sin(this.camYaw) * 4 + sx,
-      height - 0.1 - this.camPitch * 2.2,
-      this.player.z + Math.cos(this.camYaw) * 4 + sz,
+    placeShoulderCamera(
+      this.camera,
+      this.player.x,
+      this.player.z,
+      this.camYaw,
+      this.camPitch,
+      this.player.crouch,
+      this.aiming,
+      this.walls,
+      3.25,
+      0.22,
     );
-    this.camera.lookAt(look);
     this.camera.fov = this.bullet ? 54 : this.aiming ? 50 : 62;
     this.camera.updateProjectionMatrix();
   }

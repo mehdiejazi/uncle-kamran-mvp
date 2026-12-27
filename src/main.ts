@@ -175,20 +175,23 @@ function hudShell(kind: "stage" | "nightmare"): void {
       <div class="hud-top">
         <div class="objective" id="objective"></div>
         <div class="hud-side">
-          <div class="vars-mini" id="vars-mini">${kind === "stage" ? varsLine() : "کابوس — بدون سلاح"}</div>
+          <div class="vars-mini hidden" id="vars-mini">${kind === "stage" ? varsLine() : "کابوس — بدون سلاح"}</div>
           ${
             kind === "stage"
               ? `<div class="bars">
                   <div class="bar-label">جان</div>
                   <div class="bar hp"><span id="hp" style="width:100%"></span></div>
-                  <div class="bar-label">آدرنالین / زمان آهسته</div>
-                  <div class="bar"><span id="adr" style="width:100%"></span></div>
+                  <div class="bar-label">زمان آهسته</div>
+                  <div class="bar bullet-bar"><span id="adr" style="width:100%"></span></div>
+                  <div class="ammo-readout" id="ammo">فشنگ ۲۴</div>
                 </div>`
               : ""
           }
         </div>
       </div>
-      <div class="crosshair"></div>
+      <div class="crosshair" id="crosshair"></div>
+      <div class="hit-marker hidden" id="hit-marker"></div>
+      <div class="cover-badge hidden" id="cover-badge">در پناه</div>
       <div class="alert-pill" id="alert">${kind === "stage" ? "گشت" : ""}</div>
       <div class="prompt hidden" id="prompt"></div>
       <div class="lock-hint" id="lock-hint">${touch ? "برای نگاه، صفحه را بکشید" : "برای نگاه کلیک کنید — ESC توقف"}</div>
@@ -196,6 +199,7 @@ function hudShell(kind: "stage" | "nightmare"): void {
       <div class="pause hidden" id="pause">
         <h2>توقف</h2>
         <p>بازی ایستاده. برای ادامه دکمه را بزنید یا ESC.</p>
+        <p class="pause-vars" id="pause-vars">${kind === "stage" ? varsLine() : "کابوس — بدون سلاح"}</p>
         <div class="row">
           <button class="btn primary" id="resume">ادامه</button>
           <button class="btn" id="to-title">بازگشت به عنوان</button>
@@ -262,6 +266,9 @@ async function showStage(): Promise<void> {
       alert: ui.querySelector("#alert")!,
       hp: ui.querySelector("#hp")!,
       adrenaline: ui.querySelector("#adr")!,
+      ammo: ui.querySelector("#ammo")!,
+      coverBadge: ui.querySelector("#cover-badge")!,
+      hitMarker: ui.querySelector("#hit-marker")!,
       vars: ui.querySelector("#vars-mini")!,
       dialogue: ui.querySelector("#dialogue")!,
       lockHint: ui.querySelector("#lock-hint")!,
@@ -298,7 +305,7 @@ async function showNightmare(fromChoice?: StageChoice): Promise<void> {
     const d = ui.querySelector("#dialogue")!;
     d.classList.remove("hidden");
     input.releaseLock();
-    d.innerHTML = `<h3>بعد از انتخاب</h3><p>${STAGE_CHOICES[fromChoice].body}</p><button class="btn primary" id="enter-nm">ورود به کابوس</button>`;
+    d.innerHTML = `<h3>بعد از انتخاب</h3><p>${STAGE_CHOICES[fromChoice].body}</p><p class="pause-vars">${varsLine()}</p><button class="btn primary" id="enter-nm">ورود به کابوس</button>`;
     d.querySelector("#enter-nm")?.addEventListener("click", () => d.classList.add("hidden"));
   }
   const nm = new NightmareGame(

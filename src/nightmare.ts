@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { audio } from "./audio";
 import { animateActor, createActor, type ActorRig } from "./character";
+import { placeShoulderCamera } from "./camera";
 import type { Input } from "./input";
 import { labelTexture } from "./textures";
 import { noirMaterials } from "./graphics/materials";
@@ -337,7 +338,7 @@ export class NightmareGame {
         this.player.z *= 14.6 / r;
       }
       if (input.interactPressed) this.tryInteract();
-      animateActor(this.rig, this.walkT, moving, false, false);
+      animateActor(this.rig, this.walkT, moving, false, false, moving ? 1 : 0.6);
     }
 
     this.updateWorld(dt);
@@ -504,16 +505,23 @@ export class NightmareGame {
   }
 
   private updateCamera(): void {
-    const dist = 3.4;
-    const height = 1.7;
-    const cx = this.player.x - Math.sin(this.camYaw) * dist;
-    const cz = this.player.z - Math.cos(this.camYaw) * dist;
-    this.camera.position.lerp(new THREE.Vector3(cx, height + this.camPitch, cz), 0.2);
-    this.camera.lookAt(
-      this.player.x + Math.sin(this.camYaw) * 3,
-      1.4 - this.camPitch,
-      this.player.z + Math.cos(this.camYaw) * 3,
+    placeShoulderCamera(
+      this.camera,
+      this.player.x,
+      this.player.z,
+      this.camYaw,
+      this.camPitch,
+      false,
+      false,
+      [],
+      5.2,
+      0.2,
     );
+    const r = Math.hypot(this.camera.position.x, this.camera.position.z);
+    if (r > 14.8) {
+      this.camera.position.x *= 14.8 / r;
+      this.camera.position.z *= 14.8 / r;
+    }
   }
 
   private sync(): void {
