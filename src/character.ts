@@ -128,6 +128,7 @@ function createSkinned(kind: "kamran" | "guard" | "student"): ActorRig | null {
   const model = cloneSkinned(loaded.scene);
   model.scale.setScalar(loaded.scale);
   model.position.y = loaded.footOffset;
+  model.rotation.y = Math.PI;
   tintModel(model, kind);
   body.add(model);
   const blob = shadowBlob();

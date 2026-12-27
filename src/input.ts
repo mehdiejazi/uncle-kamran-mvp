@@ -19,11 +19,16 @@ export class Input {
   private canvas: HTMLCanvasElement;
   private joyEl: HTMLElement | null = null;
   private knobEl: HTMLElement | null = null;
+  private lookDrag = false;
+  private lookButton = -1;
+  private lookLastMouseX = 0;
+  private lookLastMouseY = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.isTouch =
-      window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+      window.matchMedia("(pointer: coarse)").matches &&
+      !window.matchMedia("(pointer: fine)").matches;
 
     window.addEventListener("keydown", (e) => this.onKey(e, true));
     window.addEventListener("keyup", (e) => this.onKey(e, false));
@@ -31,7 +36,7 @@ export class Input {
     window.addEventListener("mousedown", (e) => this.onMouseDown(e));
     window.addEventListener("mouseup", (e) => this.onMouseUp(e));
     window.addEventListener("contextmenu", (e) => {
-      if (this.pointerLocked) e.preventDefault();
+      e.preventDefault();
     });
     document.addEventListener("pointerlockchange", () => {
       this.pointerLocked = document.pointerLockElement === this.canvas;
@@ -83,7 +88,7 @@ export class Input {
   }
 
   requestLock(): void {
-    if (this.isTouch) return;
+    if (this.pointerLocked) return;
     void this.canvas.requestPointerLock();
   }
 
@@ -127,9 +132,18 @@ export class Input {
   }
 
   private onMouseMove(e: MouseEvent): void {
-    if (!this.pointerLocked) return;
-    this.mouseDX += e.movementX;
-    this.mouseDY += e.movementY;
+    if (this.pointerLocked) {
+      this.mouseDX += e.movementX;
+      this.mouseDY += e.movementY;
+      return;
+    }
+    if (!this.lookDrag) return;
+    const dx = e.movementX || e.clientX - this.lookLastMouseX;
+    const dy = e.movementY || e.clientY - this.lookLastMouseY;
+    this.mouseDX += dx;
+    this.mouseDY += dy;
+    this.lookLastMouseX = e.clientX;
+    this.lookLastMouseY = e.clientY;
   }
 
   private onMouseDown(e: MouseEvent): void {
@@ -138,10 +152,22 @@ export class Input {
       this.shootPressed = true;
     }
     if (e.button === 2) this.bulletPressed = true;
+    const target = e.target as HTMLElement | null;
+    const overUiButton = !!target?.closest("button, .pause, .death, .choice-panel, .summary");
+    if (!this.pointerLocked && (e.button === 0 || e.button === 2) && !overUiButton) {
+      this.lookDrag = true;
+      this.lookButton = e.button;
+      this.lookLastMouseX = e.clientX;
+      this.lookLastMouseY = e.clientY;
+    }
   }
 
   private onMouseUp(e: MouseEvent): void {
     if (e.button === 0) this.shootHeld = false;
+    if (e.button === this.lookButton) {
+      this.lookDrag = false;
+      this.lookButton = -1;
+    }
   }
 
   private onJoy(e: PointerEvent, start: boolean): void {

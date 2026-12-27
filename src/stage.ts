@@ -545,6 +545,7 @@ export class StageGame {
     );
     cone.rotation.x = Math.PI / 2;
     cone.position.set(0, 0.9, 3.4);
+    cone.visible = false;
     rig.root.add(cone);
     this.scene.add(rig.root);
     this.guards.push({

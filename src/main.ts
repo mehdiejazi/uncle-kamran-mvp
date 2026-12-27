@@ -199,22 +199,24 @@ function hudShell(kind: "stage" | "nightmare"): void {
     <div class="hud" dir="rtl">
       <div class="hud-top">
         <div class="objective" id="objective"></div>
-        <div class="vars-mini" id="vars-mini">${kind === "stage" ? varsLine() : "کابوس — بدون سلاح"}</div>
+        <div class="hud-side">
+          <div class="vars-mini" id="vars-mini">${kind === "stage" ? varsLine() : "کابوس — بدون سلاح"}</div>
+          ${
+            kind === "stage"
+              ? `<div class="bars">
+                  <div class="bar-label">جان</div>
+                  <div class="bar hp"><span id="hp" style="width:100%"></span></div>
+                  <div class="bar-label">آدرنالین / زمان آهسته</div>
+                  <div class="bar"><span id="adr" style="width:100%"></span></div>
+                </div>`
+              : ""
+          }
+        </div>
       </div>
       <div class="crosshair"></div>
       <div class="alert-pill" id="alert">${kind === "stage" ? "گشت" : ""}</div>
       <div class="prompt hidden" id="prompt"></div>
       <div class="lock-hint" id="lock-hint">${touch ? "برای نگاه، صفحه را بکشید" : "برای نگاه کلیک کنید — ESC توقف"}</div>
-      ${
-        kind === "stage"
-          ? `<div class="bars">
-              <div class="bar-label">جان</div>
-              <div class="bar hp"><span id="hp" style="width:100%"></span></div>
-              <div class="bar-label">آدرنالین / زمان آهسته</div>
-              <div class="bar"><span id="adr" style="width:100%"></span></div>
-            </div>`
-          : ""
-      }
       <div class="dialogue hidden" id="dialogue"></div>
       <div class="pause hidden" id="pause">
         <h2>توقف</h2>
@@ -246,7 +248,6 @@ function hudShell(kind: "stage" | "nightmare"): void {
     </div>
   `;
   input.bindTouch(ui);
-  canvas.addEventListener("click", onCanvasClick);
   ui.querySelector("#resume")?.addEventListener("click", () => setPaused(false));
   ui.querySelector("#to-title")?.addEventListener("click", () => showTitle());
   ui.querySelector("#retry")?.addEventListener("click", () => {
@@ -255,9 +256,11 @@ function hudShell(kind: "stage" | "nightmare"): void {
   });
 }
 
-function onCanvasClick(): void {
+function onCanvasClick(e?: MouseEvent): void {
+  const target = (e?.target as HTMLElement | null) ?? null;
+  if (target?.closest("button, .pause, .death, .choice-panel, .summary")) return;
   void ensureAudio();
-  if (!input.isTouch && (screen === "stage" || screen === "nightmare") && !pausedUi) input.requestLock();
+  if ((screen === "stage" || screen === "nightmare") && !pausedUi) input.requestLock();
 }
 
 function setPaused(v: boolean): void {
@@ -414,7 +417,7 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 
-canvas.addEventListener("click", onCanvasClick);
+document.addEventListener("click", onCanvasClick);
 void preloadCharacters();
 showTitle();
 requestAnimationFrame(loop);

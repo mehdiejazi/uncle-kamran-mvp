@@ -70,6 +70,18 @@ input {
 #ui {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+}
+
+#ui button,
+#ui .pause,
+#ui .death,
+#ui .choice-panel,
+#ui .summary,
+#ui .dialogue,
+#ui .touch,
+#ui .prompt {
+  pointer-events: auto;
 }
 
 #gl {
@@ -341,6 +353,14 @@ body.playing .fs-btn {
   pointer-events: auto;
 }
 
+.hud-side {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  max-width: min(52vw, 360px);
+}
+
 .objective,
 .vars-mini {
   background: rgba(11, 9, 8, 0.72);
@@ -357,9 +377,7 @@ body.playing .fs-btn {
 }
 
 .bars {
-  position: absolute;
-  left: 12px;
-  top: calc(128px + var(--safe-t));
+  position: relative;
   width: min(220px, 42vw);
   display: grid;
   gap: 6px;
@@ -564,12 +582,17 @@ body.playing .fs-btn {
     align-items: stretch;
     padding-top: calc(108px + var(--safe-t));
   }
+  .lock-hint {
+    top: 42%;
+  }
+  .hud-side,
   .objective,
   .vars-mini {
     max-width: none;
     font-size: 12px;
   }
   .bars {
+    position: absolute;
     top: auto;
     bottom: calc(150px + var(--safe-b));
     left: 12px;
