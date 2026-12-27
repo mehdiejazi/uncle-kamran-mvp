@@ -319,9 +319,11 @@ export class NightmareGame {
       if (moving) {
         const sin = Math.sin(this.camYaw);
         const cos = Math.cos(this.camYaw);
-        this.player.x += (axis.x * cos + axis.y * sin) * 3.1 * dt;
-        this.player.z += (-axis.x * sin + axis.y * cos) * 3.1 * dt;
-        this.player.yaw = Math.atan2(axis.x * cos + axis.y * sin, -axis.x * sin + axis.y * cos);
+        const moveX = -axis.x * cos + axis.y * sin;
+        const moveZ = axis.x * sin + axis.y * cos;
+        this.player.x += moveX * 3.1 * dt;
+        this.player.z += moveZ * 3.1 * dt;
+        this.player.yaw = Math.atan2(moveX, moveZ);
         this.walkT += dt * 8;
       } else this.walkT += dt * 2;
       const r = Math.hypot(this.player.x, this.player.z);

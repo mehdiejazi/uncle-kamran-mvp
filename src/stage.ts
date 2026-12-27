@@ -463,15 +463,17 @@ export class StageGame {
     const moving = Math.hypot(axis.x, axis.y) > 0.08 && !this.player.inCover;
     if (this.player.inCover) {
       this.player.crouch = true;
-      this.player.x += axis.x * dt * 1.4 * Math.cos(this.camYaw);
+      this.player.x += -axis.x * dt * 1.4 * Math.cos(this.camYaw);
       this.player.z += axis.x * dt * 1.4 * Math.sin(this.camYaw);
     } else if (moving) {
       const speed = (this.player.crouch ? 1.7 : 3.3) * (this.aiming ? 0.72 : 1);
       const sin = Math.sin(this.camYaw);
       const cos = Math.cos(this.camYaw);
-      this.player.x += (axis.x * cos + axis.y * sin) * speed * dt;
-      this.player.z += (-axis.x * sin + axis.y * cos) * speed * dt;
-      this.player.yaw = Math.atan2(axis.x * cos + axis.y * sin, -axis.x * sin + axis.y * cos);
+      const moveX = -axis.x * cos + axis.y * sin;
+      const moveZ = axis.x * sin + axis.y * cos;
+      this.player.x += moveX * speed * dt;
+      this.player.z += moveZ * speed * dt;
+      this.player.yaw = Math.atan2(moveX, moveZ);
       this.walkT += dt * (this.player.crouch ? 6 : 9);
       this.footCd -= dtRaw;
       if (this.footCd <= 0) {
